@@ -1,0 +1,16 @@
+# Files owned by the template. `ws upgrade` overwrites them, so do not edit them in a project:
+# change the template instead. Files that a project adds next to them are kept.
+ws
+ci/check.sh
+.githooks
+.agents/skills/start
+.agents/skills/plan-first
+.agents/skills/handoff
+.agents/skills/retro
+.claude/agents/fast-coder.md
+.claude/agents/reviewer.md
+docs/agent-practices.md
+docs/workflow.md
+plans/README.md
+projects/README.md
+tools/workspace

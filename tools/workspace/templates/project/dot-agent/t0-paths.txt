@@ -1,0 +1,4 @@
+# T0: a PR that only touches these paths merges by itself once CI is green.
+# Glob patterns; a trailing slash means everything below. ./ws ship reads this file from the remote trunk.
+README.md
+docs/

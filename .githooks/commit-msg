@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Commit messages carry no AI attribution lines.
+if grep -Eiq '^co-authored-by:.*(claude|anthropic|codex|openai|copilot|gemini|antigravity|cursor)|generated with .*(claude|codex|copilot|gemini|cursor)' "$1"; then
+  echo "The commit message has an AI attribution line. Remove it and commit again (see AGENTS.md)." >&2
+  exit 1
+fi

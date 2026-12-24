@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Shared by the workspace and its projects (core.hooksPath). Fast checks only; the full gate is ci/check.sh.
+here="$(cd "$(dirname "$0")/.." && pwd)"
+top="$(git rev-parse --show-toplevel)" || exit 1
+# A workspace checkout, including its worktrees, checks itself with its own copy.
+if [ -f "$top/tools/workspace/lint.py" ]; then exec python3 "$top/tools/workspace/lint.py"; fi
+exec python3 "$here/tools/workspace/lint.py" --content "$top"
