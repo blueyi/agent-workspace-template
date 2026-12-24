@@ -1,9 +1,0 @@
-# T0: a PR that only touches these paths merges by itself once CI is green.
-# Glob patterns; a trailing slash means everything below. ws reads this file from origin/main.
-# Widen it as the checks earn trust, instead of approving routine PRs by hand.
-plans/
-docs/
-.agent/HANDOFF.md
-.agent/FLAKY.md
-.agent/handoff/
-.agent/archive/

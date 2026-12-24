@@ -162,16 +162,7 @@ def run(root):
     return errors, warnings
 
 
-def is_t0(rules_file, files_file):
-    rules = [x.strip() for x in Path(rules_file).read_text(encoding="utf-8").splitlines()]
-    rules = [x for x in rules if x and not x.startswith("#")]
-    files = [x for x in Path(files_file).read_text(encoding="utf-8").splitlines() if x]
-    return bool(files) and all(matches(f, rules) for f in files)
-
-
 def main(argv):
-    if argv[:1] == ["--t0"]:
-        return 0 if is_t0(argv[1], argv[2]) else 1
     if argv[:1] == ["--content"]:  # a project repository: only the checks that apply to any code
         errors, warnings = [], []
         check_content(Path(argv[1]).resolve(), errors.append, warnings.append)
