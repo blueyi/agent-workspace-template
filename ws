@@ -9,7 +9,7 @@
 #   ./ws sync                           update the workspace and every project; print progress cards and worktrees to clean up
 #   ./ws brief                          print progress cards and open plans only (offline)
 #   ./ws status                         branches and changes of the workspace, projects and worktrees
-#   ./ws task new <project> <task>      create .worktrees/<project>/<task> from the latest trunk
+#   ./ws task new <project> <task>      create .worktrees/<project>/<task> from the latest trunk, or resume its branch
 #   ./ws task done <project> <task> [--keep-branch]   remove it if clean and merged; --keep-branch removes only the directory
 #   ./ws check [project [task]]         run ci/check.sh for the workspace, a project or one of its tasks
 #   ./ws ship <project> <task> <title> <body-file>    check, push, open a PR, wait for CI; T0 merges, the rest waits for approval
@@ -121,7 +121,7 @@ cmd_sync() {
     [ -n "$name" ] || continue
     project_name "$name"
     if [ -e "$ROOT/projects/$name/.git" ]; then
-      update_repo "$ROOT/projects/$name" "$name" || rc=1
+      update_repo "$ROOT/projects/$name" "$name" </dev/null || rc=1
     elif GIT_TERMINAL_PROMPT=0 git clone -q "$url" "$ROOT/projects/$name" </dev/null; then echo "${name}: cloned"
     else echo "${name}: clone failed"; rc=1; continue; fi
     link_hooks "$ROOT/projects/$name"
@@ -186,15 +186,29 @@ stale_one() { if is_merged "$1"; then echo "can be cleaned up: ./ws task done $(
 stale_tasks() { for_each_task stale_one; }
 
 cmd_task() {
-  local action="${1:-}" project="${2:-}" task="${3:-}" repo dir trunk common br
+  local action="${1:-}" project="${2:-}" task="${3:-}" repo dir trunk common br tip
   [ $# -ge 3 ] || die "usage: ./ws task new <project> <task> | done <project> <task> [--keep-branch]"
   valid_name "$task"
   case "$action" in
     new)
       find_project "$project"; repo="$DIR"; dir="$ROOT/.worktrees/$project/$task"
       [ ! -e "$dir" ] || die "$dir already exists"
-      git -C "$repo" fetch -q origin || die "fetch failed; not branching from a possibly stale base"
+      git -C "$repo" fetch -q --prune origin || die "fetch failed; not branching from a possibly stale base"
       trunk="$(trunk_of "$repo")"
+      git -C "$repo" worktree prune
+      br="task/$task"
+      # Resume a branch kept here or pushed by another session instead of starting a second one.
+      if git -C "$repo" rev-parse -q --verify "refs/heads/$br" >/dev/null; then
+        git -C "$repo" worktree add -q "$dir" "$br" || die "could not create the worktree"
+      elif git -C "$repo" rev-parse -q --verify "refs/remotes/origin/$br" >/dev/null; then
+        git -C "$repo" worktree add -q --track -b "$br" "$dir" "origin/$br" || die "could not create the worktree"
+      fi
+      if [ -e "$dir/.git" ]; then
+        echo "Resumed existing branch $br in .worktrees/$project/$task ($(git -C "$dir" log -1 --format='%h %s'))"
+        git -C "$dir" rev-parse -q --verify "origin/$br" >/dev/null && ! git -C "$dir" merge-base --is-ancestor "origin/$br" HEAD &&
+          echo "warning: origin/$br has commits that are not here; merge them first" >&2
+        return 0
+      fi
       git -C "$repo" worktree add -q --no-track -b "task/$task" "$dir" "origin/$trunk" || die "could not create the worktree"
       git -C "$dir" config "branch.task/$task.wsBase" "$(git -C "$dir" rev-parse HEAD)"
       echo "Created .worktrees/$project/$task (branch task/${task}, based on $trunk $(git -C "$dir" log -1 --format=%h))" ;;
@@ -203,13 +217,19 @@ cmd_task() {
       [ -z "$(git -C "$dir" status --porcelain)" ] || die "$task has uncommitted changes, not removing it"
       common="$(cd "$dir" && cd "$(git rev-parse --git-common-dir)" && pwd)"
       br="$(branch_of "$dir")"
-      git -C "$dir" fetch -q origin 2>/dev/null || true
+      git -C "$dir" fetch -q --prune origin 2>/dev/null || true
+      tip="$(git -C "$dir" rev-parse HEAD)"
       if [ "${4:-}" != --keep-branch ] && ! is_merged "$dir"; then
         die "$br is not merged, not removing it; use --keep-branch to remove only the directory"
       fi
       git --git-dir="$common" worktree remove "$dir" || die "could not remove the worktree"
       if [ "${4:-}" = --keep-branch ]; then echo "Removed the directory, kept branch $br"
-      else git --git-dir="$common" branch -q -D "$br" && echo "Cleaned up $project/$task"; fi ;;
+      else
+        # Repositories attached with `ws add` may not delete merged branches themselves.
+        if [ "$(git --git-dir="$common" rev-parse -q --verify "refs/remotes/origin/$br")" = "$tip" ]; then
+          git --git-dir="$common" push -q origin --delete "$br" || echo "warning: could not delete $br on the remote" >&2
+        fi
+        git --git-dir="$common" branch -q -D "$br" && echo "Cleaned up $project/$task"; fi ;;
     *) die "unknown action: task $action" ;;
   esac
 }
@@ -305,13 +325,20 @@ cmd_adr() {
   echo "Added ADR-${id}. Fill it in, then run ./ws handoff to claim the number"
 }
 
-wait_checks() { # <pr>: succeeds only when at least one check exists and all pass
-  local pr="$1" i=0
-  while [ "$(gh pr view "$pr" --json statusCheckRollup --jq '.statusCheckRollup | length')" = 0 ]; do
+wait_checks() { # <pr> <head sha>: passes only when the repository's own CI ran on this commit and everything passed
+  local pr="$1" head="$2" i=0 own=true count
+  # Third-party checks often report first. If the repository has workflows, wait for one of those.
+  if [ -d .github/workflows ]; then own='(.workflowName // "") != ""'; fi
+  count="if .headRefOid == \"$head\" then [.statusCheckRollup[] | select($own)] else [] end"
+  while [ "$(gh pr view "$pr" --json headRefOid,statusCheckRollup --jq "$count | length")" = 0 ]; do
     i=$((i + 1)); [ $i -le 12 ] || { echo "no CI checks appeared within 2 minutes; no CI does not count as a pass" >&2; return 1; }
-    sleep 10
+    sleep "${WS_POLL_SECONDS:-10}"
   done
-  gh pr checks "$pr" --watch --interval 10
+  gh pr checks "$pr" --watch --interval 10 || return 1
+  # Skipped jobs are not failures, but a run where everything was skipped proves nothing.
+  if [ "$(gh pr view "$pr" --json headRefOid,statusCheckRollup --jq "$count | map(select((.conclusion // .state) == \"SUCCESS\")) | length")" = 0 ]; then
+    echo "no CI check succeeded on $head" >&2; return 1
+  fi
 }
 
 # T0 patterns come from the remote trunk, so a PR cannot widen its own fast lane.
@@ -323,6 +350,12 @@ is_t0() {
 }
 
 merge_pr() { # <pr> <head sha>
+  local trunk
+  trunk="$(trunk_of .)"
+  # The trunk may have moved while CI ran or approval was pending.
+  git fetch -q origin "+refs/heads/$trunk:refs/remotes/origin/$trunk" "refs/pull/$1/head" || die "fetch failed"
+  git merge-base --is-ancestor "origin/$trunk" "$2" ||
+    die "PR #$1 does not contain the latest ${trunk}: run git merge origin/$trunk in the task, then ./ws ship again"
   gh pr merge "$1" --squash --match-head-commit "$2" || die "merge failed"
   [ "$(gh pr view "$1" --json state --jq .state)" = MERGED ] || die "PR #$1 is not merged yet; check it on GitHub"
   echo "Merged PR #$1"
@@ -348,7 +381,7 @@ cmd_ship() {
     gh pr create --base "$trunk" --head "$br" --title "$title" --body-file "$body" || die "could not open the PR"
     pr="$(gh pr view "$br" --json number --jq .number)" || die "could not query the PR"
   else gh pr edit "$pr" --title "$title" --body-file "$body" >/dev/null || die "could not update the PR"; fi
-  wait_checks "$pr" || die "CI for PR #$pr did not pass, not merging"
+  wait_checks "$pr" "$head" || die "CI for PR #$pr did not pass, not merging"
   tmp="$(mktemp -d)"; is_t0 "$tmp" "origin/$trunk" && t0=0; rm -rf "$tmp"
   if [ $t0 -eq 0 ]; then merge_pr "$pr" "$head"; return; fi
   echo "CI for PR #$pr passed, but it is not T0 and needs approval. Once approved, run: ./ws merge $project $pr"
@@ -357,10 +390,13 @@ cmd_ship() {
 
 cmd_merge() {
   [ $# -eq 2 ] && printf '%s' "$2" | grep -Eq '^[0-9]+$' || die "usage: ./ws merge <project> <pr>"
-  local head
+  local head state trunk
   find_project "$1"; cd "$DIR" || exit 1
-  head="$(gh pr view "$2" --json headRefOid --jq .headRefOid)" || die "PR #$2 not found"
-  wait_checks "$2" || die "CI did not pass, not merging"
+  trunk="$(trunk_of .)"
+  state="$(gh pr view "$2" --json state,baseRefName --jq '.state + " " + .baseRefName')" || die "PR #$2 not found"
+  [ "$state" = "OPEN $trunk" ] || die "PR #$2 is not an open PR into ${trunk}: $state"
+  head="$(gh pr view "$2" --json headRefOid --jq .headRefOid)" || die "could not query the PR"
+  wait_checks "$2" "$head" || die "CI did not pass, not merging"
   merge_pr "$2" "$head"
 }
 
