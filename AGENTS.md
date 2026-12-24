@@ -25,7 +25,7 @@ This repository is the agents' **working directory**. It holds only rules, plans
 
 ## 2. What to just do, and what to confirm first
 
-**Just do it, without asking "shall I start?"**: items in a confirmed plan, routine development and testing, read-only checks, and opening PRs with `./ws ship`. Keep going until the acceptance criteria are met. Stop only for the cases below or when something external blocks you.
+**Just do it, without asking "shall I start?"**: items in a confirmed plan, routine development and testing, read-only checks, and merging PRs with `./ws ship`. Keep going until the acceptance criteria are met. Stop only for the cases below or when something external blocks you.
 
 **Confirm first**:
 1. Anything irreversible, anything that affects production or external systems, and anything that needs sudo, credentials or money;
@@ -60,7 +60,7 @@ Do not change the user's existing accounts, passwords or logins. Do not use the 
 - "Passing" is defined only by each repository's `ci/check.sh`; run it with `./ws check <project> <task>`. Never pipe a check command.
 - Verify along the real user's path: real entry point, real domain, ordinary permissions. Do not bypass DNS, login or permissions.
 - Before merging, have an independent reviewer read the full diff (the `reviewer` subagent, preferably on a different model or tool) and address every comment.
-- Open PRs with `./ws ship <project> <task> <title> <body-file>`. T0 changes (`.agent/t0-paths.txt` in that repository) merge automatically. For anything else, run `./ws merge <project> <pr>` only after the user explicitly approves.
+- Merge with `./ws ship <project> <task> <title> <body-file>`. In every repository it merges by itself once CI is green; no approval is needed. Merge only through `./ws ship` or `./ws merge`, never around a failing or missing check. If the user asks to look at a change first, add `--no-merge`.
 - Record failures that pass on a rerun in `.agent/FLAKY.md`. The second time one appears, find the root cause or quarantine it.
 - Report honestly: give evidence for each acceptance criterion, and say plainly what was not done, not verified or failed.
 - After merging, clean up with `./ws task done <project> <task>` and stop any background processes you started.

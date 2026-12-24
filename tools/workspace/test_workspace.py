@@ -92,7 +92,6 @@ class Workspace(unittest.TestCase):
         for f in ("DECISIONS.md", "HANDOFF.md"):
             (self.ws / ".agent" / f).write_text("# x\n", encoding="utf-8")
         (self.ws / ".agent/banned-literals.txt").write_text("", encoding="utf-8")
-        (self.ws / ".agent/t0-paths.txt").write_text("plans/\ndocs/\n", encoding="utf-8")
         (self.ws / "repos.list").write_text("", encoding="utf-8")
         # The real gate runs these tests; a stub keeps `ship` from recursing.
         (self.ws / "ci/check.sh").write_text("#!/bin/sh\nexit 0\n")
@@ -157,7 +156,7 @@ class Workspace(unittest.TestCase):
         self.assertIn(f"app {remote}", (self.ws / "repos.list").read_text(encoding="utf-8"))
         self.assertIn("--private", (self.tmp / "gh.log").read_text())
         files = self.git("ls-files", cwd=project).splitlines()
-        for f in (".gitignore", ".github/workflows/check.yml", ".agent/t0-paths.txt", "AGENTS.md", "CLAUDE.md", "ci/check.sh"):
+        for f in (".gitignore", ".github/workflows/check.yml", "AGENTS.md", "CLAUDE.md", "ci/check.sh"):
             self.assertIn(f, files)
         self.assertNotIn("{{", self.git("grep", "-h", "", cwd=project).replace("${{", ""))
         self.assertEqual(self.git("status", "--porcelain"), "M repos.list")  # the workspace never sees project files
@@ -245,7 +244,7 @@ class Workspace(unittest.TestCase):
         self.run_ws("task", "done", "workspace", "b", "--keep-branch")
         self.assertIn("task/b", self.git("branch"))
 
-    def ship(self, rel, code, check="exit 0", **env):
+    def ship(self, rel, code, check="exit 0", merge=True, **env):
         project = self.new_project()
         self.write("ci/check.sh", f"#!/bin/sh\n{check}\n", project)
         if self.git("status", "--porcelain", cwd=project):
@@ -257,15 +256,15 @@ class Workspace(unittest.TestCase):
         self.write(rel, "x\n", wt)
         self.commit("change", wt)
         self.write("body.md", "body\n", self.tmp)
-        out = self.run_ws("ship", "app", "s", "Title", str(self.tmp / "body.md"), code=code, **env)
+        out = self.run_ws("ship", "app", "s", "Title", str(self.tmp / "body.md"), *([] if merge else ["--no-merge"]), code=code, **env)
         return out, (self.tmp / "gh.log").read_text(), self.git("rev-parse", "HEAD", cwd=wt)
 
-    def test_ship_t0_merges_the_checked_commit(self):
-        _, log, head = self.ship("docs/x.md", 0)
+    def test_ship_merges_the_checked_commit(self):
+        _, log, head = self.ship("src/x.txt", 0)
         self.assertIn(f"pr merge 7 --squash --match-head-commit {head}", log)
 
-    def test_ship_waits_for_approval_outside_t0(self):
-        out, log, head = self.ship("src/x.txt", 3)
+    def test_ship_can_leave_the_pr_open(self):
+        out, log, head = self.ship("src/x.txt", 0, merge=False)
         self.assertIn("./ws merge app 7", out)
         self.assertNotIn("pr merge", log)
         self.run_ws("merge", "app", "7")
@@ -277,7 +276,7 @@ class Workspace(unittest.TestCase):
         self.assertNotIn("pr merge", (self.tmp / "gh.log").read_text())
 
     def test_merge_refuses_what_ci_did_not_prove(self):
-        self.ship("src/x.txt", 3)
+        self.ship("src/x.txt", 0, merge=False)
         self.merge_refused("CI did not pass", GH_CHECKS="1")
         self.merge_refused("no CI checks appeared", GH_CHECK_COUNT="0", WS_POLL_SECONDS="0")
         self.merge_refused("no CI check succeeded", GH_SUCCEEDED="0")
@@ -285,7 +284,7 @@ class Workspace(unittest.TestCase):
         self.merge_refused("not an open PR into main", GH_PR_STATE="OPEN other")
 
     def test_merge_refuses_a_pr_behind_the_trunk(self):
-        self.ship("src/x.txt", 3)
+        self.ship("src/x.txt", 0, merge=False)
         project = self.ws / "projects/app"
         self.write("y", "y\n", project)
         self.commit("someone else merged first", project)
@@ -326,9 +325,6 @@ class Workspace(unittest.TestCase):
         self.git("remote", "set-url", "origin", str(self.origin))
         self.run_ws("new", "lib")
         self.assertTrue((self.tmp / "github/me/lib.git").exists())
-
-    def test_ship_cannot_widen_its_own_t0(self):
-        self.assertNotIn("pr merge", self.ship(".agent/t0-paths.txt", 3)[1])
 
     def test_ship_stops_on_red_ci(self):
         self.assertNotIn("pr merge", self.ship("docs/x.md", 1, GH_CHECKS="1")[1])

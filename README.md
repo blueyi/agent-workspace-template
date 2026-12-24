@@ -46,7 +46,7 @@ When the template improves, run `./ws upgrade` in a workspace to pull the change
 | Starting work | `./ws sync` |
 | New task | `./ws plan new <topic>`, confirm, then `./ws task new <project> <task>` |
 | Checking | `./ws check <project> <task>` |
-| Merging | `./ws ship <project> <task> <title> <body-file>`; if not T0, `./ws merge <project> <pr>` after approval |
+| Merging | `./ws ship <project> <task> <title> <body-file>` (merges once CI is green) |
 | Finishing | `./ws task done <project> <task>`, `./ws handoff "message"` |
 
 In Claude Code you can also use `/start`, `/plan-first`, `/handoff` and `/retro`.
@@ -56,7 +56,7 @@ In Claude Code you can also use `/start`, `/plan-first`, `/handoff` and `/retro`
 | Location | Contents |
 |---|---|
 | `AGENTS.md` | Rules; the part between the template markers is maintained by the template |
-| `.agent/` | Handoff notes, decisions, flaky-failure log, retired values, T0 paths |
+| `.agent/` | Handoff notes, decisions, flaky-failure log, retired values |
 | `plans/` | Plans and their checklists |
 | `projects/` | Separate project repositories, not part of the workspace's Git history |
 | `repos.list` | Project registry: names and repository addresses |

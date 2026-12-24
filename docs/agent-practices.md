@@ -34,8 +34,8 @@ There are three kinds of enforcement. A **check** blocks the mistake. A **tool**
 | Piping checks into `tail` | Failures looked like successes | Check: blocked in Claude Code |
 | Rerunning flaky failures and moving on | Real problems stayed hidden | Log; the second occurrence must be dealt with |
 | Relying on each agent's private memory | Lost when switching machine or tool | Rule: only files in the repository count as status |
-| Leaving "approve similar ones yourself from now on" in one session's memory | Other sessions do not know it, and its scope is vague | Written in `.agent/t0-paths.txt`: explicit and reviewable |
-| Having an agent log in as you to approve | Approval means nothing, and nobody can tell who approved | Rule: not allowed; widen T0 for routine changes, and otherwise approve it yourself or say "Approve <project> PR N" |
+| Approving routine PRs one by one | You become the bottleneck, and approval turns into a reflex | Tool: `ws ship` merges in every repository once CI is green; plans are confirmed before development instead |
+| Having an agent log in as you to approve | Approval means nothing, and nobody can tell who approved | Rule: not allowed; merging needs no approval, and a repository that does need it uses GitHub branch protection |
 | Sending passwords in a conversation | They stay in the session records | Rule: give only the credential file name; rotate any already sent |
 | Just saying "continue" | The agent decides what to do and when it is finished | Name the plan items and the stopping condition; see the prompts in `workflow.md` |
 | Several unrelated topics in one message | Contexts interfere and items get missed | One topic per session; write other ideas down as new draft plans |

@@ -23,10 +23,10 @@ Start agents in the workspace root; otherwise the workspace's rules, skills and 
 3. Run `./ws task new <project> <task>`, then develop and commit in `.worktrees/<project>/<task>/`.
 4. Get `./ws check <project> <task>` to pass, then get an independent review and address the comments.
 5. Run `./ws ship <project> <task> "<title>" <body-file>`. Follow the project's `.github/pull_request_template.md` for the body and keep the file outside the repository.
-6. If it is not T0, wait for approval, then run `./ws merge <project> <pr>`. If another PR was merged in the meantime, it refuses: run `git merge origin/main` in the task, then ship again.
+6. It merges once CI is green. If another PR was merged in the meantime, it refuses: run `git merge origin/main` in the task, then ship again.
 7. Update the plan's status, then run `./ws task done <project> <task>` and `./ws handoff`.
 
-Exit codes of `./ws ship`: 0 merged, 3 waiting for approval, anything else failed.
+Merging does not wait for approval in any repository, so `ci/check.sh` and the independent review are what protect the trunk. Use `./ws ship ... --no-merge` when the user wants to look first, and `./ws merge <project> <pr>` for a PR that is already open. A repository that must have human approval should require it in its GitHub branch protection; the merge then fails until it is given.
 
 To change the workspace's own rules or tools, use `workspace` as the project name; the process is the same.
 
@@ -54,6 +54,6 @@ The workspace CI normally runs on Linux only. After changing `ws`, scripts or to
 | Continuing | `Do items 2 to 4 of <plan>, until the smoke test passes; stop and ask if a decision is needed` |
 | Reporting a problem | `<symptom and raw output>. Find the root cause, search for similar problems, add a check that catches it` |
 | New project | `Create project <project>, repository <owner>/<repo>` |
-| Approving | `Approve <project> PR <number>` |
+| Looking first | `Open the PR for <task> but do not merge it; I want to look` |
 | Finishing | `Prepare a handoff` |
 | Regularly | `/retro`: which rules can be deleted and which can become checks |

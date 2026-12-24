@@ -12,8 +12,8 @@
 #   ./ws task new <project> <task>      create .worktrees/<project>/<task> from the latest trunk, or resume its branch
 #   ./ws task done <project> <task> [--keep-branch]   remove it if clean and merged; --keep-branch removes only the directory
 #   ./ws check [project [task]]         run ci/check.sh for the workspace, a project or one of its tasks
-#   ./ws ship <project> <task> <title> <body-file>    check, push, open a PR, wait for CI; T0 merges, the rest waits for approval
-#   ./ws merge <project> <pr>           merge after approval: confirms CI is green and pins the commit
+#   ./ws ship <project> <task> <title> <body-file> [--no-merge]    check, push, open a PR, wait for CI, then merge
+#   ./ws merge <project> <pr>           merge an open PR under the same conditions: CI green, latest trunk included
 #   ./ws plan new <topic> [title]       create plans/<topic>-plan.md
 #   ./ws plan list                      list every plan with its status
 #   ./ws adr <title>                    append a decision with the next number
@@ -341,18 +341,10 @@ wait_checks() { # <pr> <head sha>: passes only when the repository's own CI ran 
   fi
 }
 
-# T0 patterns come from the remote trunk, so a PR cannot widen its own fast lane.
-is_t0() {
-  local rules="$1/rules" files="$1/files" base="$2"
-  git show "$base:.agent/t0-paths.txt" > "$rules" 2>/dev/null || return 1
-  git diff --name-only --no-renames "$base...HEAD" > "$files" || return 1
-  python3 "$TOOLS/lint.py" --t0 "$rules" "$files"
-}
-
 merge_pr() { # <pr> <head sha>
   local trunk
   trunk="$(trunk_of .)"
-  # The trunk may have moved while CI ran or approval was pending.
+  # The trunk may have moved while CI ran.
   git fetch -q origin "+refs/heads/$trunk:refs/remotes/origin/$trunk" "refs/pull/$1/head" || die "fetch failed"
   git merge-base --is-ancestor "origin/$trunk" "$2" ||
     die "PR #$1 does not contain the latest ${trunk}: run git merge origin/$trunk in the task, then ./ws ship again"
@@ -362,8 +354,9 @@ merge_pr() { # <pr> <head sha>
 }
 
 cmd_ship() {
-  [ $# -eq 4 ] && [ -f "$4" ] || die "usage: ./ws ship <project> <task> <title> <body-file>"
-  local project="$1" title="$3" body trunk br pr head tmp t0=1
+  { [ $# -eq 4 ] || { [ $# -eq 5 ] && [ "$5" = --no-merge ]; }; } && [ -f "$4" ] ||
+    die "usage: ./ws ship <project> <task> <title> <body-file> [--no-merge]"
+  local project="$1" title="$3" body trunk br pr head
   body="$(cd "$(dirname "$4")" && pwd)/$(basename "$4")"
   find_task "$1" "$2"; cd "$DIR" || exit 1
   br="$(branch_of .)"; trunk="$(trunk_of .)"
@@ -382,10 +375,8 @@ cmd_ship() {
     pr="$(gh pr view "$br" --json number --jq .number)" || die "could not query the PR"
   else gh pr edit "$pr" --title "$title" --body-file "$body" >/dev/null || die "could not update the PR"; fi
   wait_checks "$pr" "$head" || die "CI for PR #$pr did not pass, not merging"
-  tmp="$(mktemp -d)"; is_t0 "$tmp" "origin/$trunk" && t0=0; rm -rf "$tmp"
-  if [ $t0 -eq 0 ]; then merge_pr "$pr" "$head"; return; fi
-  echo "CI for PR #$pr passed, but it is not T0 and needs approval. Once approved, run: ./ws merge $project $pr"
-  return 3
+  if [ "${5:-}" = --no-merge ]; then echo "CI for PR #$pr passed; left open. To merge it, run: ./ws merge $project $pr"; return; fi
+  merge_pr "$pr" "$head"
 }
 
 cmd_merge() {
