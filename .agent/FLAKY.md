@@ -1,6 +1,6 @@
-# 偶发失败台账
+# Flaky failure log
 
-重跑才通过的失败都记在这里。同一项第二次出现，必须定位根因，或隔离并写明恢复条件。
+Record every failure that passes on a rerun. The second time one appears, find the root cause, or quarantine it and state when it can be restored.
 
-| 编号 | 现象 | 出处 | 出现日期 | 次数 | 状态 |
+| ID | Symptom | Where | Dates | Count | Status |
 |---|---|---|---|---|---|

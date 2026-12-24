@@ -1,8 +1,8 @@
-# 方案
+# Plans
 
-`./ws plan new <主题> [标题]` 新建，`./ws plan list` 看状态。`ci/check.sh` 会检查下面的格式。
+Create one with `./ws plan new <topic> [title]` and see their statuses with `./ws plan list`. `ci/check.sh` enforces this format:
 
-- 文件名：`<主题>-plan.md`。
-- 开头状态行：`草案（待确认）`、`已确认（待开发｜开发中｜暂停）`、`已完成`、`已并入 <文件>`。
-- 确认后必须有 `## 待开发清单`；每项状态：`待开发`、`开发中`、`已完成`、`暂停`、`阻塞（原因）`。
-- 清单全部完成才能标 `已完成`；全部完成后也必须更新状态行。
+- File name: `<topic>-plan.md`.
+- Status line at the top, `**Status: ...**`, with one of: `Draft (awaiting confirmation)`, `Confirmed (not started)`, `Confirmed (in progress)`, `Confirmed (paused)`, `Done`, `Merged into <file>`.
+- A confirmed plan needs a `## Checklist`. Each item's status is one of: `Todo`, `In progress`, `Done`, `Paused`, `Blocked (reason)`.
+- A plan can be `Done` only when every item is, and the status line must be updated once they all are.

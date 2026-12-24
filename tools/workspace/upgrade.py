@@ -26,7 +26,7 @@ def upgrade(template, target):
     agents = target / "AGENTS.md"
     text = agents.read_text(encoding="utf-8")
     if not new or len(BLOCK.findall(text)) != 1:
-        raise SystemExit("AGENTS.md 的 template 标记不完整，未做任何改动")
+        raise SystemExit("The template markers in AGENTS.md are incomplete; nothing was changed")
     for line in (template / "tools/workspace/managed.txt").read_text(encoding="utf-8").splitlines():
         if not line or line.startswith("#"):
             continue

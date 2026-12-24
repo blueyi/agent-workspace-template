@@ -1,19 +1,19 @@
-# 交接总览
+# Handoff overview
 
-每个会话（机器或长期任务）各有一份交接单 `.agent/handoff/<会话名>.md`，只由它自己改；`./ws sync` 会打印全部进度卡片。本文件只放会话之间共享的内容。
+Each session (a machine or a long-running task) has its own note, `.agent/handoff/<session>.md`, which only it edits. `./ws sync` prints every progress card. This file holds only what sessions share.
 
-## 给其他会话的请求
+## Requests for other sessions
 
-提出方追加，执行方完成后删除。
+The requester adds an entry; whoever completes it deletes it.
 
-（无）
+(none)
 
-## 等外部输入
+## Waiting for external input
 
-（无）
+(none)
 
-## 共用雷区
+## Shared landmines
 
-只写仍然有效的；某个功能专属的写进它的方案。
+Only ones that still apply. Put landmines specific to one feature in its plan.
 
-（无）
+(none)

@@ -1,23 +1,23 @@
 # {{PROJECT}}
 
-（一句话说明）
+(One-sentence description)
 
-这里是 Agent 工作目录，不含项目代码。
+This is the agents' working directory. It contains no project code.
 
-## 开始
+## Getting started
 
 ```bash
-./ws sync                      # 克隆或更新全部项目，打印进度
-./ws task new <项目> <任务>    # 新建独立 worktree
-./ws check <项目> <任务>       # 运行该项目的检查
+./ws sync                         # clone or update every project and print progress
+./ws task new <project> <task>    # create a separate worktree
+./ws check <project> <task>       # run that project's checks
 ```
 
-| 位置 | 内容 |
+| Location | Contents |
 |---|---|
-| `projects/` | 各项目的独立仓库，登记在 `repos.list` |
-| `plans/` | 方案与进度 |
-| `.agent/` | 交接单、决策、偶发失败台账 |
-| `AGENTS.md` | Agent 工作规则 |
-| `docs/workflow.md` | 日常流程 |
+| `projects/` | Separate project repositories, registered in `repos.list` |
+| `plans/` | Plans and progress |
+| `.agent/` | Handoff notes, decisions, flaky-failure log |
+| `AGENTS.md` | Rules for agents |
+| `docs/workflow.md` | Daily workflow |
 
-全部命令见 `./ws help`。
+Run `./ws help` for every command.

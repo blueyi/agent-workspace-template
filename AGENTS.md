@@ -1,86 +1,86 @@
-# {{PROJECT}}：Agent 工作规则
+# {{PROJECT}}: rules for agents
 
-`AGENTS.md` 是唯一规则来源，`CLAUDE.md` 是指向它的软链接。
+`AGENTS.md` is the only source of rules. `CLAUDE.md` is a symlink to it.
 
-本仓库是 Agent 的**工作目录**，只放规则、方案、交接单和工具。代码都在 `projects/<项目>/`，每个项目是独立的 Git 仓库，在 GitHub 上有自己的代码库；改项目前先读它的 `AGENTS.md`。
+This repository is the agents' **working directory**. It holds only rules, plans, handoff notes and tools. All code lives in `projects/<project>/`, where each project is a separate Git repository with its own GitHub repository. Read a project's own `AGENTS.md` before changing it.
 
-## 本工作区
+## This workspace
 
-<!-- 由项目维护；ws upgrade 不会改这一节 -->
-- **项目清单**：见 `repos.list`；各项目的分工：
-- **目标与用户**：（一句话：给谁用、解决什么问题）
-- **不做什么**：（产品边界）
-- **技术栈与工具链**：
-- **环境**：（哪些是生产环境；哪些命令只读、可以直接跑）
-- **凭据目录**：`~/.config/<项目>/`（权限 0600）
-- **语言**：对话、方案、交接单用中文；代码注释、提交说明、命令行输出用英文
+<!-- Maintained by the workspace; ws upgrade never touches this section -->
+- **Projects**: listed in `repos.list`; what each one is for:
+- **Goal and users**: (one sentence: who it is for and what problem it solves)
+- **Out of scope**: (product boundaries)
+- **Stack and toolchain**:
+- **Environments**: (which are production; which commands are read-only and safe to run)
+- **Credentials directory**: `~/.config/<project>/` (mode 0600)
+- **Language**: reply in the user's language; write files, code comments, commit messages and command output in English
 
-<!-- template:begin 本段由模板维护，改动请提到模板仓库；./ws upgrade 会整段覆盖 -->
-## 1. 开工
+<!-- template:begin Maintained by the template. Propose changes there; ./ws upgrade overwrites this block -->
+## 1. Starting work
 
-1. 运行 `./ws sync`。每个任务开始前都要跑，不只是会话开始时。
-2. 读 `.agent/HANDOFF.md`、本会话的 `.agent/handoff/<会话名>.md`、`.agent/DECISIONS.md`，以及相关的 `plans/`。
-3. 用 `./ws task new <项目> <任务>` 建独立 worktree，在 `.worktrees/<项目>/<任务>/` 里改代码。`projects/<项目>/` 只保持干净的主干；禁用 `git stash`。
-4. 新项目用 `./ws new <项目>`，它会建 GitHub 私有仓库；已有仓库用 `./ws add`。不把项目代码提交进工作区，也不在工作区根目录写代码。新建仓库前先让用户确认项目名和所有者。
+1. Run `./ws sync` before every task, not just at the start of a session.
+2. Read `.agent/HANDOFF.md`, this session's `.agent/handoff/<session>.md`, `.agent/DECISIONS.md` and the relevant files in `plans/`.
+3. Create a separate worktree with `./ws task new <project> <task>` and change code in `.worktrees/<project>/<task>/`. Keep `projects/<project>/` on a clean trunk. Never use `git stash`.
+4. Start a new project with `./ws new <project>`, which creates a private GitHub repository. Attach an existing one with `./ws add`. Never commit project code to the workspace or write code in its root. Have the user confirm the name and owner before creating a repository.
 
-## 2. 什么直接做，什么先确认
+## 2. What to just do, and what to confirm first
 
-**直接推进，不问“要开始吗”**：已确认方案里的事项、常规开发和测试、只读检查、按 `./ws ship` 提 PR。一直做到验收标准满足；只有遇到下面的情形，或被外部条件挡住时才停。
+**Just do it, without asking "shall I start?"**: items in a confirmed plan, routine development and testing, read-only checks, and opening PRs with `./ws ship`. Keep going until the acceptance criteria are met. Stop only for the cases below or when something external blocks you.
 
-**先确认再动手**：
-1. 不可逆、影响生产或外部系统，或需要 sudo、凭据、花钱的操作；
-2. 需求归属不清，或会改变用户的使用体验、公开接口、命令行参数；
-3. 有多条路线、选错代价高的设计，包括仓库结构、域名、版本体系、数据存储。
+**Confirm first**:
+1. Anything irreversible, anything that affects production or external systems, and anything that needs sudo, credentials or money;
+2. Unclear ownership of a requirement, or changes to user experience, public interfaces or command-line options;
+3. Designs with several viable routes where a wrong choice is expensive, including repository structure, domains, versioning and data storage.
 
-请求确认时写清：推荐项和理由、不做会怎样、影响范围、如何回滚。不要只列命令。用户的选择会触发第 1 类操作时，先复述选了什么，防止误触。
+When asking, give your recommendation and why, what happens if we do nothing, what is affected, and how to roll back. Do not just list commands. If the user's choice triggers an action of type 1, repeat back what they chose first, in case it was a misclick.
 
-不改动用户已有的账号、口令和登录状态。不使用用户本人的账号替用户批准。
+Do not change the user's existing accounts, passwords or logins. Do not use the user's own account to approve things on their behalf.
 
-## 3. 方案
+## 3. Plans
 
-- 跨模块、多路线或影响体验的改动先写方案：先搜 `plans/`，已有相关方案就在原方案上改；没有再 `./ws plan new <主题>`。
-- 默认给正式方案。不为省工作量推荐次优方案；确需临时方案时写明何时去掉。
-- 方案必须有**验收标准**：谁、从哪个入口、完成什么、怎么证明。难以逆转的决定还要写**推翻条件**，转向时列出要清理的旧值，并加进 `.agent/banned-literals.txt`。
-- 确认后先写 `## 待开发清单` 再开发；每完成一项当场回写状态和 PR 编号。不写人工工期和日期。
-- 方案与对话保持一致：讨论中改了结论，同时改文件。
-- 用户确认的取舍用 `./ws adr <标题>` 记录。
+- Write a plan first for changes that span modules, have several routes or affect the user experience. Search `plans/` and extend a related plan if there is one; otherwise run `./ws plan new <topic>`.
+- Propose the proper solution by default. Do not recommend a weaker one to save effort. If a temporary fix is needed, say when it will be removed.
+- Every plan needs **acceptance criteria**: who does what, from which entry point, and how it is proven. Decisions that are hard to reverse also need a **reconsider when** condition. When changing direction, list the old values to clean up and add them to `.agent/banned-literals.txt`.
+- After confirmation, fill in `## Checklist` before developing. Update the status and PR number as soon as each item is done. Do not write effort estimates or dates.
+- Keep the plan and the conversation in step: when a discussion changes a conclusion, change the file too.
+- Record trade-offs the user has confirmed with `./ws adr <title>`.
 
-## 4. 开发
+## 4. Development
 
-- 一个任务只改一个项目。跨项目的改动按项目拆成多个 PR，在方案里写明合并顺序，并保证中间状态可用。
-- 只改与任务有关的行，不顺手重构或格式化。小 PR，叠加分支不超过 2 层。
-- 修缺陷要找到根因，**搜同类问题一起修**，并补能挡住它的测试或检查。
-- 新增依赖先确认，锁文件一起提交；避免 GPL、AGPL、SSPL、BUSL 等许可证。
-- 不删 `INVARIANT:`、`WORKAROUND:` 标注的代码，除非先弄清原因。
-- 机械、独立、有验收命令的批量工作可交给 `fast-coder`；设计和跨模块改动留在主会话。子代理写的内容，主会话通读后才能交付。
-- 用户文档只写当前状态，不写设计过程和历史。
+- One task changes one project. Split work across projects into one PR per project, write the merge order in the plan, and keep every intermediate state working.
+- Change only the lines the task needs; no incidental refactoring or formatting. Keep PRs small and stack at most 2 branches.
+- Find the root cause of a defect, **search for similar problems and fix them together**, and add a test or check that would have caught it.
+- Confirm new dependencies first and commit the lock file with them. Avoid licences such as GPL, AGPL, SSPL and BUSL.
+- Do not remove code marked `INVARIANT:` or `WORKAROUND:` until you know why it is there.
+- Mechanical, independent batch work with an acceptance command can go to `fast-coder`. Keep design and cross-module changes in the main session, which must read everything a subagent writes before delivering it.
+- User documentation describes the current state only, not the design process or history.
 
-## 5. 验证与合并
+## 5. Verification and merging
 
-- “通过”只由各仓库的 `ci/check.sh` 定义，用 `./ws check <项目> <任务>` 运行。检查命令后不接管道。
-- 按真实用户的路径验收：真实入口、真实域名、普通权限账号，不绕过 DNS、登录或权限。
-- 合并前由独立评审者看完整 diff（`reviewer` 子代理，最好换一个模型或工具），逐条处理意见。
-- 用 `./ws ship <项目> <任务> <标题> <正文文件>` 提 PR：T0（该仓库的 `.agent/t0-paths.txt`）自动合并；其余等负责人明确批准后才运行 `./ws merge <项目> <PR>`。
-- 重跑才通过的失败记入 `.agent/FLAKY.md`；同一项第二次出现，必须定位根因或隔离。
-- 汇报要如实：逐项对照验收标准给证据；没做、没验证、失败的直接写明。
-- 合入后 `./ws task done <项目> <任务>` 清理，停掉自己启动的后台进程。
+- "Passing" is defined only by each repository's `ci/check.sh`; run it with `./ws check <project> <task>`. Never pipe a check command.
+- Verify along the real user's path: real entry point, real domain, ordinary permissions. Do not bypass DNS, login or permissions.
+- Before merging, have an independent reviewer read the full diff (the `reviewer` subagent, preferably on a different model or tool) and address every comment.
+- Open PRs with `./ws ship <project> <task> <title> <body-file>`. T0 changes (`.agent/t0-paths.txt` in that repository) merge automatically. For anything else, run `./ws merge <project> <pr>` only after the user explicitly approves.
+- Record failures that pass on a rerun in `.agent/FLAKY.md`. The second time one appears, find the root cause or quarantine it.
+- Report honestly: give evidence for each acceptance criterion, and say plainly what was not done, not verified or failed.
+- After merging, clean up with `./ws task done <project> <task>` and stop any background processes you started.
 
-## 6. 凭据与隐私
+## 6. Credentials and privacy
 
-- 凭据只放凭据目录，不进提交、PR、对话、日志或交接单，那些地方只写文件名。处理凭据的脚本报错时只打印异常类型。
-- 不提交个人信息（姓名、邮箱、账号），Git 作者信息除外。
-- 提交说明和 PR 不加 AI 署名。
+- Keep credentials in the credentials directory only, never in commits, PRs, conversations, logs or handoff notes; refer to them there by file name. Scripts that handle credentials print only the exception type on failure.
+- Do not commit personal information (names, email addresses, accounts), except Git author metadata.
+- Do not add AI attribution to commit messages or PRs.
 
-## 7. 交接
+## 7. Handing off
 
-用户说“准备交接”、任务暂停或上下文快用完时：
-1. 把各项目未完成的代码提交到任务分支并推送；编不过时写明项目、文件和行号；
-2. 更新本会话的交接单：现状、紧接着的一步、仍有效的雷区，不写历史。只改自己的那份；需要别的会话做的事写进 `.agent/HANDOFF.md`；
-3. 运行 `./ws handoff "说明"`。它只推送工作区，不推送项目代码。
+When the user asks for a handoff, a task is paused, or the context is nearly full:
+1. Commit and push unfinished code in each project to its task branch. If it does not build, note the project, file and line;
+2. Update this session's handoff note with the current state, the immediate next step and landmines that still apply, without history. Edit only your own note; put requests for other sessions in `.agent/HANDOFF.md`;
+3. Run `./ws handoff "message"`. It pushes only the workspace, not project code.
 
-任务状态以方案清单和交接单为准，工具的私有记忆不算。
+Plan checklists and handoff notes are the record of task status. A tool's private memory is not.
 
-## 8. 让规则变少
+## 8. Keeping the rules few
 
-同类问题出现第二次，就把它变成检查；做不成检查才加规则。加规则前先看能否改已有的一条。细节见 `docs/workflow.md`，每条规则的来由见 `docs/agent-practices.md`。
+When a problem happens a second time, turn it into a check; add a rule only if a check is not possible. Before adding a rule, see whether an existing one can be changed. Details are in `docs/workflow.md`, and the reason for each rule is in `docs/agent-practices.md`.
 <!-- template:end -->

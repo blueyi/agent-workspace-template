@@ -1,10 +1,10 @@
 # {{NAME}}
 
-- **做什么**：
-- **构建**：
-- **检查**：`ci/check.sh`，本地和 CI 都跑它
-- **目录**：
-- **边界与禁止事项**：
-- **语言**：代码注释、提交说明、命令行输出用英文
+- **Purpose**:
+- **Build**:
+- **Checks**: `ci/check.sh`, run both locally and in CI
+- **Layout**:
+- **Boundaries and prohibitions**:
+- **Language**: code comments, commit messages and command output in English
 
-提交说明和 PR 不加 AI 署名。凭据不进仓库。`CLAUDE.md` 是指向本文件的软链接。
+No AI attribution in commit messages or PRs. No credentials in the repository. `CLAUDE.md` is a symlink to this file.

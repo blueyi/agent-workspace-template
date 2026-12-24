@@ -1,9 +1,9 @@
 ---
 name: start
-description: 开工。同步工作区，读交接单和进行中的方案，汇报现状与建议的下一步。用户说“ws sync”“开始”“按交接单继续”时使用。
+description: Start work. Sync the workspace, read the handoff notes and open plans, then report the current state and a suggested next step. Use when the user says "ws sync", "start" or "continue from the handoff", in any language.
 ---
-1. 运行 `./ws sync`。失败时先处理，不在过期的基线上开发。
-2. 读 `.agent/HANDOFF.md`、本会话的交接单（文件名见 `.ws.local` 的 `name`，没有就是主机名）、`.agent/DECISIONS.md`，以及“进行中的方案”。
-3. 读涉及项目的 `projects/<项目>/AGENTS.md`，用 `./ws status` 核对交接单与实际是否一致：分支、未提交的改动、未合并的 PR、可清理的 worktree。以 Git 为准，发现不符当场更正。
-4. 用几句话汇报：现状、给本会话的请求、建议的下一步。
-5. 用户已经指定任务，或交接单有明确且已确认的下一步，就直接开始；否则等用户选。
+1. Run `./ws sync`. If it fails, fix that first; do not develop on a stale base.
+2. Read `.agent/HANDOFF.md`, this session's handoff note (named by `name` in `.ws.local`, or the host name), `.agent/DECISIONS.md` and the open plans.
+3. Read `projects/<project>/AGENTS.md` for the projects involved. Use `./ws status` to compare the handoff note with reality: branches, uncommitted changes, open PRs and worktrees to clean up. Git is right; correct any mismatch now.
+4. Report in a few sentences: the current state, requests for this session, and a suggested next step.
+5. If the user has named a task, or the handoff has a clear and confirmed next step, start on it. Otherwise wait for the user to choose.

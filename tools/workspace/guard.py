@@ -11,11 +11,11 @@ import sys
 GIT = r"\bgit(?:\s+-C\s+\S+|\s+-c\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+"
 ARGS = r"(?:[^\n;&|]*\s)?"
 RULES = [
-    (GIT + r"stash\b(?!\s+(?:list|show)\b)", "禁用 git stash：stash 栈由所有 worktree 共用，会卷走其他会话的改动。用 ./ws task new 建独立 worktree。"),
-    (GIT + r"push\s+" + ARGS + r"(?:--force\S*|-[a-zA-Z]*f[a-zA-Z]*|\+\S+)(?=\s|$|[;&|])", "禁止强推。用新提交修正，或换分支名重提。"),
-    (GIT + r"reset\s+" + ARGS + r"--hard\b", "禁止 git reset --hard：会丢掉未提交的改动。先看 git status，再由用户决定。"),
-    (GIT + r"(?:commit|push|merge)\s+" + ARGS + r"--no-verify\b", "禁止跳过提交检查，修复检查报的问题。"),
-    (r"(?:\bci/check\.sh|\bws\s+(?:check|ship|merge))\b[^\n;&|]*(?:\d?>&\d\s*)?\|(?!\|)", "检查命令后不要接管道：管道会吞掉失败的退出码。需要截取输出时先写入文件。"),
+    (GIT + r"stash\b(?!\s+(?:list|show)\b)", "git stash is not allowed: all worktrees share one stash, so it can sweep up another session's changes. Use ./ws task new to get a separate worktree."),
+    (GIT + r"push\s+" + ARGS + r"(?:--force\S*|-[a-zA-Z]*f[a-zA-Z]*|\+\S+)(?=\s|$|[;&|])", "Force-pushing is not allowed. Fix it with a new commit, or resubmit under another branch name."),
+    (GIT + r"reset\s+" + ARGS + r"--hard\b", "git reset --hard is not allowed: it discards uncommitted changes. Check git status and let the user decide."),
+    (GIT + r"(?:commit|push|merge)\s+" + ARGS + r"--no-verify\b", "Do not skip the commit checks. Fix what they report."),
+    (r"(?:\bci/check\.sh|\bws\s+(?:check|ship|merge))\b[^\n;&|]*(?:\d?>&\d\s*)?\|(?!\|)", "Do not pipe a check command: the pipe hides its exit code. Write the output to a file first if you need part of it."),
 ]
 
 

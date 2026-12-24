@@ -1,14 +1,14 @@
 ---
 name: plan-first
-description: 先写方案再开发。用于跨模块、有多条路线、难以逆转或影响用户体验的改动，或用户说“先给方案”“我确认后再做”时。
+description: Write a plan before developing. Use for changes that span modules, have several routes, are hard to reverse or affect the user experience, or when the user asks for a plan or wants to confirm first, in any language.
 ---
-1. 搜 `plans/` 和 `.agent/DECISIONS.md`。已有相关方案就在原文件上改；没有再运行 `./ws plan new <主题> "<标题>"`。
-2. 先读代码和现状，再写方案。必须写清：
-   - 验收标准：谁、从哪个入口、完成什么、用什么证明；
-   - 需要用户确认的决策：每项给推荐、理由、其他选项、影响与回滚；难以逆转的写推翻条件；
-   - 涉及哪些项目；跨项目时写接口和合并顺序；需要新仓库时列为决策（名字、所有者）；
-   - 不做什么。
-3. 能查到或有明显默认值的不要列成决策。对比和推导放附录。
-4. 子代理起草的部分自己通读一遍。
-5. 回复里给结论、待确认的决策和文件链接，然后停下等确认，不写代码。
-6. 用户答复后：更新方案和状态行，写好待开发清单，把取舍记成 ADR（`./ws adr`），运行 `./ws handoff`，再开始开发。
+1. Search `plans/` and `.agent/DECISIONS.md`. Extend a related plan if there is one; otherwise run `./ws plan new <topic> "<title>"`.
+2. Read the code and the current state before writing. The plan must cover:
+   - acceptance criteria: who does what, from which entry point, and how it is proven;
+   - decisions for the user: for each, a recommendation, the reason, alternatives, impact and rollback, plus when to reconsider if it is hard to reverse;
+   - the projects involved, with interfaces and merge order if there are several; a new repository is a decision too (name and owner);
+   - what is out of scope.
+3. Do not list something as a decision if you can look it up or there is an obvious default. Put comparisons and derivations in the appendix.
+4. Read through any part drafted by a subagent yourself.
+5. Reply with the conclusion, the decisions to confirm and a link to the file. Then stop and wait; do not write code.
+6. After the user answers, update the plan and its status line, fill in the checklist, record trade-offs as ADRs (`./ws adr`), run `./ws handoff`, and then start developing.

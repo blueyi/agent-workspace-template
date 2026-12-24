@@ -1,9 +1,9 @@
-## 改了什么、为什么
+## What changed and why
 
-## 验收
-<!-- 谁、从哪个入口、完成什么；附实际证据 -->
+## Acceptance
+<!-- Who does what, from which entry point; include actual evidence -->
 
-## 独立评审
-<!-- 评审者（模型或工具），以及未采纳的意见和理由 -->
+## Independent review
+<!-- Reviewer (model or tool), and comments not adopted with reasons -->
 
-## 影响与回滚
+## Impact and rollback

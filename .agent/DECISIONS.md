@@ -1,3 +1,3 @@
-# 架构决策（ADR）
+# Architecture decisions (ADRs)
 
-用 `./ws adr <标题>` 追加，编号自动生成。只留生效的决策；被取代的把全文移到 `.agent/archive/`，编号不复用。用户确认后，把标题里的“待用户确认”改成“用户确认”。
+Add one with `./ws adr <title>`; numbers are assigned automatically. Keep only decisions in force: move the full text of superseded ones to `.agent/archive/` and never reuse a number. Once the user confirms a decision, change "awaiting user confirmation" in its heading to "confirmed by the user".

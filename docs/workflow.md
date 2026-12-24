@@ -1,59 +1,59 @@
-# 流程细节
+# Workflow details
 
-## 工作区与项目仓库
+## Workspace and project repositories
 
-工作区是 Agent 的工作目录；代码在 `projects/<项目>/`，每个都是独立仓库，有自己的提交历史、CI、PR 和权限。
+The workspace is the agents' working directory. Code lives in `projects/<project>/`; each project is a separate repository with its own history, CI, PRs and permissions.
 
-| 内容 | 放在 |
+| Content | Where it goes |
 |---|---|
-| 代码、测试、CI、用户文档、只和一个项目有关的规则 | 项目仓库 |
-| 方案、交接单、决策、废弃值清单、跨项目的规则 | 工作区 |
+| Code, tests, CI, user documentation, rules for one project | Project repository |
+| Plans, handoff notes, decisions, retired values, rules across projects | Workspace |
 
-- 项目仓库要能单独使用：不引用工作区的路径，单独克隆后 `ci/check.sh` 也能通过。
-- 项目按“能独立发布、独立检查”来拆。总要一起改、一起发布的代码放进同一个仓库，不要拆得过细，否则每次改动都要协调多个 PR。
-- `./ws new` 建的是私有仓库。要公开时由用户自己改，改之前先检查历史里有没有敏感内容。
-- 不想继续维护某个项目时，从 `repos.list` 删掉那一行，本地目录和 GitHub 仓库由用户决定怎么处理。
+- A project repository must work on its own: no references to workspace paths, and `ci/check.sh` must pass in a standalone clone.
+- Split projects by what can be released and checked independently. Keep code that always changes and ships together in one repository; splitting too finely means coordinating several PRs for every change.
+- `./ws new` creates private repositories. The user makes one public themselves, after checking the history for sensitive content.
+- To stop maintaining a project, delete its line from `repos.list`. The user decides what happens to the local directory and the GitHub repository.
 
-在工作区根目录启动 Agent，工作区的规则、skills 和拦截才会生效。
+Start agents in the workspace root; otherwise the workspace's rules, skills and guards do not apply.
 
-## 一个任务的完整过程
+## A task from start to finish
 
-1. `./ws sync`，确认没有人在做同一件事（看进度卡片和方案清单）。
-2. 小改动直接做；符合 `AGENTS.md` 第 3 节的先写方案，等确认，再 `./ws handoff "Plan: ..."` 推送方案。
-3. `./ws task new <项目> <任务>`，在 `.worktrees/<项目>/<任务>/` 里开发并提交。
-4. `./ws check <项目> <任务>` 通过，独立评审并处理意见。
-5. `./ws ship <项目> <任务> "<标题>" <正文文件>`。正文按项目的 `.github/pull_request_template.md` 写，文件放在仓库外。
-6. 非 T0 时等负责人批准，再 `./ws merge <项目> <PR>`。
-7. 回写方案状态，`./ws task done <项目> <任务>`，`./ws handoff`。
+1. Run `./ws sync` and check the progress cards and plans to make sure nobody is doing the same thing.
+2. Make small changes directly. If section 3 of `AGENTS.md` calls for a plan, write it, wait for confirmation, then push it with `./ws handoff "Plan: ..."`.
+3. Run `./ws task new <project> <task>`, then develop and commit in `.worktrees/<project>/<task>/`.
+4. Get `./ws check <project> <task>` to pass, then get an independent review and address the comments.
+5. Run `./ws ship <project> <task> "<title>" <body-file>`. Follow the project's `.github/pull_request_template.md` for the body and keep the file outside the repository.
+6. If it is not T0, wait for approval, then run `./ws merge <project> <pr>`.
+7. Update the plan's status, then run `./ws task done <project> <task>` and `./ws handoff`.
 
-`./ws ship` 的退出码：0 已合并；3 等待批准；其他为失败。
+Exit codes of `./ws ship`: 0 merged, 3 waiting for approval, anything else failed.
 
-改工作区自己的规则或工具时，项目名写 `workspace`，流程相同。
+To change the workspace's own rules or tools, use `workspace` as the project name; the process is the same.
 
-## 多台机器或多个会话
+## Several machines or sessions
 
-- 会话名默认取主机名；同一台机器上有长期并行的任务时，各自克隆一份工作区，用 `./ws init` 的第二个参数，或在 `.ws.local` 写 `name=<会话名>`。
-- 每个会话只改自己的 `.agent/handoff/<会话名>.md`，因此不会互相冲突。
-- 一个分支同一时间只由一个会话改。
+- The session name defaults to the host name. For long-running parallel work on one machine, clone the workspace once per session and name each with the second argument of `./ws init`, or write `name=<session>` in `.ws.local`.
+- Each session edits only its own `.agent/handoff/<session>.md`, so sessions do not conflict.
+- Only one session changes a given branch at a time.
 
-## GitHub 设置
+## GitHub settings
 
-`./ws ship` 只约束走它的人。GitHub 计划支持时，给每个项目仓库的 `main` 加规则：必须走 PR、必须通过 `check`、禁止强推。工作区仓库不要设“必须走 PR”，因为 `./ws handoff` 直接推 `main`。
+`./ws ship` only constrains those who use it. If your GitHub plan supports it, protect `main` in every project repository: require a PR, require `check` to pass and block force pushes. Do not require PRs in the workspace repository, because `./ws handoff` pushes straight to `main`.
 
-## macOS 与 Linux
+## macOS and Linux
 
-工作区的 CI 平时只跑 Linux。改过 `ws`、脚本或工具后，手动加跑一次 macOS：`gh workflow run check.yml`。
+The workspace CI normally runs on Linux only. After changing `ws`, scripts or tools, also run it on macOS: `gh workflow run check.yml`.
 
-## 常用提示语
+## Useful prompts
 
-| 场景 | 说法 |
+| Situation | What to say |
 |---|---|
-| 开工 | `ws sync，读交接单，告诉我现状和你建议的下一步` |
-| 新需求 | `先出方案：<要什么>。验收标准：<谁从哪里完成什么>。我确认后再做` |
-| 确认 | `D1、D3 同意；D2 选 B，因为……。先写清单再开发` |
-| 推进 | `做 <方案> 的 2～4 项，做到冒烟通过为止；遇到需要决策的停下来问` |
-| 报问题 | `<现象和原始输出>。找根因，搜同类问题，补上能挡住它的检查` |
-| 新项目 | `新建项目 <项目>，仓库 <所有者/仓库名>` |
-| 批准 | `批准 <项目> PR <编号>` |
-| 收工 | `准备交接` |
-| 定期 | `/retro`：看哪些规则能删、哪些能变成检查 |
+| Starting | `ws sync, read the handoff notes, tell me where things stand and what you suggest next` |
+| New requirement | `Plan first: <what you want>. Acceptance: <who does what, from where>. Start after I confirm` |
+| Confirming | `D1 and D3 agreed; B for D2, because .... Write the checklist, then develop` |
+| Continuing | `Do items 2 to 4 of <plan>, until the smoke test passes; stop and ask if a decision is needed` |
+| Reporting a problem | `<symptom and raw output>. Find the root cause, search for similar problems, add a check that catches it` |
+| New project | `Create project <project>, repository <owner>/<repo>` |
+| Approving | `Approve <project> PR <number>` |
+| Finishing | `Prepare a handoff` |
+| Regularly | `/retro`: which rules can be deleted and which can become checks |

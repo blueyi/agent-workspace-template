@@ -9,8 +9,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 MAX_AGENTS, MAX_HANDOFF, MAX_CARD = 150, 80, 8
 MAX_ACTIVE_PLANS, MAX_ADRS = 3, 40
-PLAN_STATUS = re.compile(r"^\*\*状态：(草案（待确认）|已确认（(?:待开发|开发中|暂停)）|已完成|已并入 .+)\*\*", re.M)
-ITEM_STATUS = re.compile(r"^(待开发|开发中|已完成|暂停|阻塞（.+）)$")
+PLAN_STATUS = re.compile(r"^\*\*Status: (Draft \(awaiting confirmation\)|Confirmed \((?:not started|in progress|paused)\)|Done|Merged into .+)\*\*", re.M)
+ITEM_STATUS = re.compile(r"^(Todo|In progress|Done|Paused|Blocked \(.+\))$")
 SECRETS = [
     ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
     ("GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})")),
@@ -42,37 +42,37 @@ def tracked(root):
 def check_agents(root, err, warn):
     link = root / "CLAUDE.md"
     if not (link.is_symlink() and str(link.readlink()) == "AGENTS.md"):
-        err("CLAUDE.md 必须是指向 AGENTS.md 的软链接")
+        err("CLAUDE.md must be a symlink to AGENTS.md")
     text = (root / "AGENTS.md").read_text(encoding="utf-8")
     if len(text.splitlines()) > MAX_AGENTS:
-        err(f"AGENTS.md 超过 {MAX_AGENTS} 行：流程细节移到 docs/，只留每次都要遵守的规则")
+        err(f"AGENTS.md exceeds {MAX_AGENTS} lines: move details to docs/ and keep only rules that always apply")
     if text.count("<!-- template:begin") != 1 or text.count("<!-- template:end -->") != 1:
-        err("AGENTS.md 缺少 template:begin / template:end 标记，ws upgrade 无法更新")
+        err("AGENTS.md lacks the template:begin / template:end markers that ws upgrade needs")
 
 
 def check_handoff(root, err, warn):
     for f in [root / ".agent/HANDOFF.md", *sorted((root / ".agent/handoff").glob("*.md"))]:
         rel, text = f.relative_to(root), f.read_text(encoding="utf-8")
         if len(text.splitlines()) > MAX_HANDOFF:
-            err(f"{rel} 超过 {MAX_HANDOFF} 行：历史移到 .agent/archive/")
+            err(f"{rel} exceeds {MAX_HANDOFF} lines: move history to .agent/archive/")
         if f.name == "HANDOFF.md":
             continue
-        card = section(text, "进度卡片")
+        card = section(text, "Progress card")
         if card is None:
-            err(f"{rel} 缺少“## 进度卡片”")
+            err(f"{rel} lacks a '## Progress card' section")
         elif len([x for x in card.splitlines() if x.strip()]) > MAX_CARD:
-            err(f"{rel} 的进度卡片超过 {MAX_CARD} 行：只写现状")
+            err(f"{rel}: the progress card exceeds {MAX_CARD} lines; describe only the current state")
 
 
 def plan_items(text):
     """Return the status cells of the checklist table, or None without the section."""
-    body = section(text, "待开发清单")
+    body = section(text, "Checklist")
     if body is None:
         return None
     rows = [[c.strip() for c in x.strip().strip("|").split("|")] for x in body.splitlines() if x.strip().startswith("|")]
-    if not rows or "状态" not in rows[0]:
+    if not rows or "Status" not in rows[0]:
         return []
-    col = rows[0].index("状态")
+    col = rows[0].index("Status")
     return [r[col] if len(r) > col else "" for r in rows[2:]]
 
 
@@ -83,35 +83,35 @@ def check_plans(root, err, warn):
         if f.name == "README.md":
             continue
         if not f.name.endswith("-plan.md"):
-            err(f"{rel} 应命名为 <主题>-plan.md")
+            err(f"{rel} should be named <topic>-plan.md")
         m = PLAN_STATUS.search("\n".join(text.splitlines()[:8]))
         if not m:
-            err(f"{rel} 开头缺少合法的状态行（见 plans/README.md）")
+            err(f"{rel} lacks a valid status line at the top (see plans/README.md)")
             continue
         status, items = m.group(1), plan_items(text)
-        active += status == "已确认（开发中）"
-        if status.startswith("草案") or status.startswith("已并入"):
+        active += status == "Confirmed (in progress)"
+        if status.startswith("Draft") or status.startswith("Merged into"):
             continue
         if not items:
-            err(f"{rel} 状态是“{status}”，但没有待开发清单")
+            err(f"{rel} has status '{status}' but no checklist")
             continue
         for s in items:
             if not ITEM_STATUS.match(s):
-                err(f"{rel} 待开发清单里有不合法的状态：{s or '（空）'}")
-        if status == "已完成" and any(s != "已完成" for s in items):
-            err(f"{rel} 标为已完成，但清单里还有未完成的项")
-        if status != "已完成" and all(s == "已完成" for s in items):
-            err(f"{rel} 清单已全部完成，请更新开头的状态行")
+                err(f"{rel} has an invalid checklist status: {s or '(empty)'}")
+        if status == "Done" and any(s != "Done" for s in items):
+            err(f"{rel} is marked Done but has unfinished checklist items")
+        if status != "Done" and all(s == "Done" for s in items):
+            err(f"{rel}: every checklist item is done; update the status line")
     if active > MAX_ACTIVE_PLANS:
-        warn(f"同时开发中的方案有 {active} 个（建议不超过 {MAX_ACTIVE_PLANS} 个）：先收尾再开新方向")
+        warn(f"{active} plans are in progress (at most {MAX_ACTIVE_PLANS} recommended): finish some before starting more")
 
 
 def check_decisions(root, err, warn):
     ids = re.findall(r"^## ADR-(\d+)", (root / ".agent/DECISIONS.md").read_text(encoding="utf-8"), re.M)
     for i in sorted({i for i in ids if ids.count(i) > 1}):
-        err(f"ADR-{i} 编号重复：后写的一方改号")
+        err(f"ADR-{i} is used twice: renumber the later one")
     if len(ids) > MAX_ADRS:
-        warn(f"生效的 ADR 有 {len(ids)} 条（建议不超过 {MAX_ADRS} 条）：被取代的移到 .agent/archive/")
+        warn(f"{len(ids)} active ADRs (at most {MAX_ADRS} recommended): move superseded ones to .agent/archive/")
 
 
 def banned_rules(root):
@@ -127,7 +127,7 @@ def check_content(root, err, warn):
     for rel in tracked(root):
         name = Path(rel).name
         if matches(name, SECRET_FILES) and not matches(name, SECRET_FILES_OK):
-            err(f"{rel} 看起来是凭据文件，不能进 Git")
+            err(f"{rel} looks like a credentials file and must not be in Git")
         try:
             text = (root / rel).read_text(encoding="utf-8")
         except UnicodeDecodeError:
@@ -135,23 +135,12 @@ def check_content(root, err, warn):
         for no, line in enumerate(text.splitlines(), 1):
             for label, rx in SECRETS:
                 if rx.search(line):
-                    err(f"{rel}:{no} 疑似凭据（{label}）")  # never print the match itself
+                    err(f"{rel}:{no} possible credential ({label})")  # never print the match itself
             if rel.startswith(".agent/"):
                 continue  # decisions and landmines may name retired values
             for literal, reason in banned:
                 if literal in line:
-                    err(f"{rel}:{no} 出现已废弃的值 {literal}：{reason}")
-
-
-def check_shell(root, err, warn):
-    """macOS bash 3.2 reads the bytes of a following CJK character as part of an unbraced variable name."""
-    for rel in tracked(root):
-        head = (root / rel).read_bytes()[:64].split(b"\n")[0]
-        if not (head.startswith(b"#!") and b"sh" in head):
-            continue
-        for no, line in enumerate((root / rel).read_text(encoding="utf-8").splitlines(), 1):
-            if re.search(r"\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7f]", line):
-                err(f"{rel}:{no} 变量后紧跟中文字符，在 macOS 的 bash 3.2 上会出错：写成 ${{变量名}}")
+                    err(f"{rel}:{no} retired value {literal}: {reason}")
 
 
 def check_projects(root, err, warn):
@@ -159,16 +148,16 @@ def check_projects(root, err, warn):
     listed = [x.split()[0] for x in (root / "repos.list").read_text(encoding="utf-8").splitlines()
               if len(x.split()) >= 2 and not x.lstrip().startswith("#")]
     for n in sorted({n for n in listed if listed.count(n) > 1}):
-        err(f"repos.list 里 {n} 重复登记")
+        err(f"{n} is listed twice in repos.list")
     out = subprocess.run(["git", "-C", str(root), "ls-files", "projects"], check=True, capture_output=True, text=True).stdout
     for f in out.splitlines():
         if f != "projects/README.md":
-            err(f"{f} 被提交进了工作区：项目代码应在它自己的仓库里（./ws new 或 ./ws add）")
+            err(f"{f} is committed to the workspace: project code belongs in its own repository (./ws new or ./ws add)")
 
 
 def run(root):
     errors, warnings = [], []
-    for check in (check_agents, check_handoff, check_plans, check_decisions, check_content, check_shell, check_projects):
+    for check in (check_agents, check_handoff, check_plans, check_decisions, check_content, check_projects):
         check(root, errors.append, warnings.append)
     return errors, warnings
 
@@ -189,10 +178,10 @@ def main(argv):
     else:
         errors, warnings = run(ROOT)
     for w in warnings:
-        print(f"提醒：{w}")
+        print(f"warning: {w}")
     for e in errors:
-        print(f"错误：{e}", file=sys.stderr)
-    print("内容与格式检查未通过" if errors else "内容与格式检查通过")
+        print(f"error: {e}", file=sys.stderr)
+    print("Content and format checks failed" if errors else "Content and format checks passed")
     return 1 if errors else 0
 
 

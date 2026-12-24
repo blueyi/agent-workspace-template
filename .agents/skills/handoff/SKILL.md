@@ -1,13 +1,13 @@
 ---
 name: handoff
-description: 交接。更新方案状态和交接单并推送，让另一个会话、工具或机器能接手。用户说“准备交接”“切模型”或任务要暂停时使用。
+description: Hand off. Update plan statuses and the handoff note and push them, so that another session, tool or machine can take over. Use when the user asks for a handoff, is switching models, or a task is being paused, in any language.
 ---
-1. 停止新开发。各项目未完成的代码提交到任务分支并推送（`./ws status` 看有没有遗漏）；编不过时写明文件、行号和报错。
-2. 回写涉及的方案：每项状态、PR 编号、验证结果。
-3. 改写（不是追加）本会话的交接单：
-   - 进度卡片不超过 8 行，只写现状；
-   - 紧接着的一步要具体到命令或文件；
-   - 雷区只留仍有效的；历史移到 `.agent/archive/`。
-4. 需要别的会话做的事写进 `.agent/HANDOFF.md`；已完成的请求删掉。
-5. 已合入的任务运行 `./ws task done <项目> <任务>`；停掉自己启动的后台进程。
-6. 运行 `./ws handoff "<说明>"`，确认工作区和各项目的任务分支都已推送，再告诉用户新会话第一句该说什么。
+1. Stop new development. Commit and push unfinished code in each project to its task branch (`./ws status` shows what is left). If it does not build, note the file, line and error.
+2. Update the plans involved: item statuses, PR numbers and verification results.
+3. Rewrite this session's handoff note; do not append to it:
+   - the progress card has at most 8 lines and describes only the current state;
+   - the next step names a specific command or file;
+   - keep only landmines that still apply; move history to `.agent/archive/`.
+4. Put work for other sessions in `.agent/HANDOFF.md` and delete requests that are done.
+5. Run `./ws task done <project> <task>` for merged tasks and stop any background processes you started.
+6. Run `./ws handoff "<message>"`. Confirm that the workspace and every project's task branches are pushed, then tell the user what to say first in the new session.

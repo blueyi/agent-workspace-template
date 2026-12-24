@@ -1,13 +1,13 @@
-# 交接单：{{NAME}}
+# Handoff: {{NAME}}
 
-## 进度卡片
-- **更新**：{{DATE}}
-- **目标**：（无）
-- **分支**：（无）
-- **下一步**：（无）
+## Progress card
+- **Updated**: {{DATE}}
+- **Goal**: (none)
+- **Branches**: (none)
+- **Next step**: (none)
 
-## 现状与下一步
+## Current state and next steps
 
-## 雷区
+## Landmines
 
-（试过行不通的做法，以及不能改回去的写法）
+(Approaches that did not work, and code that must not be changed back)

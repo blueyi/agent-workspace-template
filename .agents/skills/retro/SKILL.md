@@ -1,10 +1,10 @@
 ---
 name: retro
-description: 规则体检。清理过时的规则、决策和交接内容，把反复出现的问题变成自动检查。用户说“复盘”“瘦身”，或每隔两周左右使用。
+description: Review the rules. Clear out stale rules, decisions and handoff content, and turn recurring problems into automatic checks. Use when the user asks for a retrospective or to slim things down, in any language, or about every two weeks.
 ---
-1. 收集证据：最近的修复提交和 PR、`.agent/FLAKY.md`、雷区、用户指出过的问题。
-2. 同类问题出现过两次的，优先加测试或 `ci/check.sh` 检查；检查上线后删掉对应的文字规则。
-3. 找能删的：没人用的流程、重复或矛盾的规则、被取代的 ADR、长期没动的草案、已合入的 worktree。
-4. 看经常要人批准、又从没出过问题的 PR 类型，建议加进对应仓库的 `.agent/t0-paths.txt`。
-5. 改动通用规则或工具时，说明它应该提到模板仓库（地址在 `.agent/TEMPLATE_SOURCE`），不要只改本工作区：`./ws upgrade` 会覆盖。
-6. 列出“删除、变成检查、新增、移到模板”四类建议，用户确认后再改。
+1. Gather evidence: recent fix commits and PRs, `.agent/FLAKY.md`, landmines, and problems the user has pointed out.
+2. If a kind of problem has happened twice, prefer adding a test or a check in `ci/check.sh`. Once the check is live, delete the written rule it replaces.
+3. Look for things to delete: unused process, duplicate or conflicting rules, superseded ADRs, drafts that have not moved, merged worktrees.
+4. Find kinds of PR that often need approval but have never caused trouble, and suggest adding them to `.agent/t0-paths.txt` in that repository.
+5. If a shared rule or tool should change, say that the change belongs in the template repository (its address is in `.agent/TEMPLATE_SOURCE`), not just this workspace: `./ws upgrade` would overwrite it.
+6. List your suggestions as "delete", "turn into a check", "add" and "move to the template". Make changes after the user confirms.

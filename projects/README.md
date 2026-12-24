@@ -1,9 +1,9 @@
 # projects/
 
-每个子目录是一个独立的 Git 仓库，在 GitHub 上有自己的代码库。工作区只提交本说明，登记表是根目录的 `repos.list`。
+Each subdirectory is a separate Git repository with its own GitHub repository. The workspace commits only this file; the registry is `repos.list` in the root.
 
-| 要做什么 | 命令 |
+| To | Run |
 |---|---|
-| 新建项目，同时建 GitHub 私有仓库 | `./ws new <项目> [所有者/仓库名]` |
-| 接入已有仓库 | `./ws add <仓库地址> [项目]` |
-| 在新机器上取回全部项目 | `./ws sync` |
+| Create a project and its private GitHub repository | `./ws new <project> [owner/repo]` |
+| Attach an existing repository | `./ws add <url> [project]` |
+| Fetch every project on a new machine | `./ws sync` |

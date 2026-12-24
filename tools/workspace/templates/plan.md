@@ -1,32 +1,32 @@
 # {{TITLE}}
 
-**状态：草案（待确认）**（{{DATE}}）
+**Status: Draft (awaiting confirmation)** ({{DATE}})
 
-## 背景与目标
+## Background and goal
 
-## 验收标准
+## Acceptance criteria
 
-（谁、从哪个入口、完成什么；用什么证据证明）
+(Who does what, from which entry point, and what evidence proves it)
 
-## 不做什么
+## Out of scope
 
-## 设计
+## Design
 
-## 需要确认的决策
+## Decisions to confirm
 
-### D1：
-- **推荐**：
-- **理由**：
-- **其他选项**：
-- **影响与回滚**：
-- **推翻条件**：（难以逆转的决定才写）
+### D1:
+- **Recommendation**:
+- **Reason**:
+- **Alternatives**:
+- **Impact and rollback**:
+- **Reconsider when**: (only for decisions that are hard to reverse)
 
-## 待开发清单
+## Checklist
 
-| 编号 | 内容 | 项目 | 状态 | PR |
+| ID | Item | Project | Status | PR |
 |---|---|---|---|---|
-| 1 |  |  | 待开发 |  |
+| 1 |  |  | Todo |  |
 
-## 验证记录与雷区
+## Verification log and landmines
 
-## 附录：参考与对比
+## Appendix: references and comparisons

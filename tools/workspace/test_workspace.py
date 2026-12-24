@@ -126,10 +126,10 @@ class Workspace(unittest.TestCase):
     def test_init_and_sync(self):
         self.assertEqual(self.errors(), "")
         self.assertNotIn("{{", (self.ws / "README.md").read_text(encoding="utf-8"))
-        self.assertIn("已经初始化过", self.run_ws("init", "again", code=1))
-        self.assertIn("[me]（本会话）", self.run_ws("sync"))
+        self.assertIn("already initialised", self.run_ws("init", "again", code=1))
+        self.assertIn("[me] (this session)", self.run_ws("sync"))
         self.git("remote", "set-url", "origin", str(self.tmp / "gone"))
-        self.assertIn("fetch 失败", self.run_ws("sync", code=1))
+        self.assertIn("fetch failed", self.run_ws("sync", code=1))
 
     def test_help_lists_every_command(self):
         text = self.run_ws("help")
@@ -158,17 +158,17 @@ class Workspace(unittest.TestCase):
         self.assertNotIn("{{", self.git("grep", "-h", "", cwd=project).replace("${{", ""))
         self.assertEqual(self.git("status", "--porcelain"), "M repos.list")  # the workspace never sees project files
         self.run_ws("check", "app", code=1)  # fails until configured
-        self.assertIn("已在 repos.list", self.run_ws("new", "app", code=1))
+        self.assertIn("already in repos.list", self.run_ws("new", "app", code=1))
 
     def test_new_refuses_existing_github_repository(self):
         self.git("init", "-q", "--bare", str(self.tmp / "github/owner/app.git"))
-        self.assertIn("已有 owner/app", self.run_ws("new", "app", "owner/app", code=1))
+        self.assertIn("owner/app already exists", self.run_ws("new", "app", "owner/app", code=1))
         self.assertFalse((self.ws / "projects/app").exists())
 
     def test_new_can_resume_after_github_failure(self):
         self.run_ws("new", "app", "owner/app", code=1, GH_CREATE_FAILS="1")
         self.assertNotIn("app ", (self.ws / "repos.list").read_text(encoding="utf-8"))
-        self.assertIn("没有登记", self.run_ws("sync", code=1))
+        self.assertIn("is not registered", self.run_ws("sync", code=1))
         self.run_ws("new", "app", "owner/app")
         self.assertIn("app ", (self.ws / "repos.list").read_text(encoding="utf-8"))
 
@@ -177,16 +177,16 @@ class Workspace(unittest.TestCase):
         self.run_ws("handoff")
         other = self.tmp / "other"
         self.git("clone", "-q", str(self.origin), str(other))
-        self.assertIn("app：已克隆", self.run_ws("sync", cwd=other))
+        self.assertIn("app: cloned", self.run_ws("sync", cwd=other))
         self.assertTrue((other / "projects/app/ci/check.sh").exists())
-        self.assertIn("app：main", self.run_ws("sync", cwd=other))
+        self.assertIn("app: main", self.run_ws("sync", cwd=other))
 
     def test_sync_reports_unpushed_project_commits(self):
         project = self.new_project()
         self.run_ws("handoff")
         self.write("x", "x\n", project)
         self.commit("local only", project)
-        self.assertIn("app：main 有未推送的提交", self.run_ws("sync", code=1))
+        self.assertIn("app: main has unpushed commits", self.run_ws("sync", code=1))
 
     def test_add_existing_repository_with_master_trunk(self):
         old = self.tmp / "old"
@@ -197,7 +197,7 @@ class Workspace(unittest.TestCase):
         self.git("clone", "-q", "--bare", str(old), str(self.tmp / "old.git"))
         self.run_ws("add", str(self.tmp / "old.git"))
         self.run_ws("handoff")
-        self.assertIn("old：master", self.run_ws("sync"))
+        self.assertIn("old: master", self.run_ws("sync"))
         self.run_ws("task", "new", "old", "x")
         self.assertTrue((self.ws / ".worktrees/old/x/a").exists())
 
@@ -206,16 +206,16 @@ class Workspace(unittest.TestCase):
         self.git("add", "-A")
         self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
         self.git("add", "-f", "projects/app/main.py")
-        self.assertIn("被提交进了工作区", self.errors())
+        self.assertIn("is committed to the workspace", self.errors())
 
     def test_project_commits_use_workspace_hooks(self):
         project = self.new_project()
-        self.write(".agent/banned-literals.txt", "old.example.com => 已换域名\n")
+        self.write(".agent/banned-literals.txt", "old.example.com => moved to a new domain\n")
         self.write("a.txt", "https://old.example.com\n", project)
         self.git("add", "-A", cwd=project)
         with self.assertRaises(GitError) as e:
             self.git("commit", "-m", "x", cwd=project)
-        self.assertIn("已换域名", str(e.exception))
+        self.assertIn("moved to a new domain", str(e.exception))
         self.write("a.txt", "ok\n", project)
         self.git("add", "-A", cwd=project)
         with self.assertRaises(GitError):
@@ -227,14 +227,14 @@ class Workspace(unittest.TestCase):
         self.run_ws("handoff")
         self.run_ws("task", "new", "app", "a")
         wt = self.ws / ".worktrees/app/a"
-        self.assertIn("还没合入", self.run_ws("task", "done", "app", "a", code=1))  # brand new, nothing merged
+        self.assertIn("is not merged", self.run_ws("task", "done", "app", "a", code=1))  # brand new, nothing merged
         self.write("docs/a.md", "a\n", wt)
-        self.assertIn("未提交", self.run_ws("task", "done", "app", "a", code=1))
+        self.assertIn("uncommitted", self.run_ws("task", "done", "app", "a", code=1))
         self.commit("a", wt)
-        self.assertIn("还没合入", self.run_ws("task", "done", "app", "a", code=1))
+        self.assertIn("is not merged", self.run_ws("task", "done", "app", "a", code=1))
         self.assertTrue(wt.exists())
         (self.tmp / "merged").write_text(self.git("rev-parse", "HEAD", cwd=wt) + "\n")  # squash-merged PR
-        self.assertIn("可清理：./ws task done app a", self.run_ws("sync"))
+        self.assertIn("can be cleaned up: ./ws task done app a", self.run_ws("sync"))
         self.run_ws("task", "done", "app", "a")
         self.assertFalse(wt.exists())
         self.run_ws("task", "new", "workspace", "b")
@@ -275,7 +275,7 @@ class Workspace(unittest.TestCase):
 
     def test_ship_stops_on_failed_local_check(self):
         out, log, _ = self.ship("docs/x.md", 1, check="exit 1")
-        self.assertIn("本地检查未通过", out)
+        self.assertIn("local checks failed", out)
         self.assertNotIn("pr create", log)
 
     def test_handoff(self):
@@ -284,7 +284,7 @@ class Workspace(unittest.TestCase):
         self.run_ws("handoff", "note")
         self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "main", cwd=self.origin))
         self.write("AGENTS.md", (self.ws / "AGENTS.md").read_text(encoding="utf-8") + "x\n")
-        self.assertIn("以外的改动", self.run_ws("handoff", code=1))
+        self.assertIn("outside the handoff files", self.run_ws("handoff", code=1))
 
     def test_commit_hooks(self):
         self.write("docs/a.md", "a\n")
@@ -294,50 +294,52 @@ class Workspace(unittest.TestCase):
         self.git("commit", "-m", "x\n\nCo-Authored-By: A Person <a@example.com>")
 
     def test_adr_numbers_continue_after_archive(self):
-        self.write(".agent/archive/old.md", "## ADR-008：旧\n")
-        self.assertIn("ADR-009", self.run_ws("adr", "新决策"))
+        self.write(".agent/archive/old.md", "## ADR-008: old\n")
+        self.assertIn("ADR-009", self.run_ws("adr", "New decision"))
         self.write(".agent/archive/old.md", "")
-        self.write(".agent/DECISIONS.md", "## ADR-001：a\n## ADR-001：b\n")
-        self.assertIn("编号重复", self.errors())
+        self.write(".agent/DECISIONS.md", "## ADR-001: a\n## ADR-001: b\n")
+        self.assertIn("is used twice", self.errors())
 
     def test_plan_rules(self):
         def plan(status, *items):
             rows = "".join(f"| {i} | x | {s} |\n" for i, s in enumerate(items))
-            body = f"\n## 待开发清单\n\n| 编号 | 内容 | 状态 |\n|---|---|---|\n{rows}" if items else ""
-            self.write("plans/a-plan.md", f"# a\n\n**状态：{status}**\n{body}")
+            body = f"\n## Checklist\n\n| ID | Item | Status |\n|---|---|---|\n{rows}" if items else ""
+            self.write("plans/a-plan.md", f"# a\n\n**Status: {status}**\n{body}")
             return self.errors()
-        self.assertEqual(plan("草案（待确认）"), "")
-        self.assertEqual(plan("已确认（开发中）", "已完成", "阻塞（等账号）"), "")
-        self.assertEqual(plan("已完成", "已完成"), "")
-        self.assertIn("状态行", plan("差不多了"))
-        self.assertIn("没有待开发清单", plan("已确认（待开发）"))
-        self.assertIn("还有未完成", plan("已完成", "已完成", "开发中"))
-        self.assertIn("更新开头", plan("已确认（开发中）", "已完成"))
-        self.assertIn("不合法", plan("已确认（开发中）", "快了"))
+        self.assertEqual(plan("Draft (awaiting confirmation)"), "")
+        self.assertEqual(plan("Confirmed (in progress)", "Done", "Blocked (waiting for an account)"), "")
+        self.assertEqual(plan("Done", "Done"), "")
+        self.assertIn("status line", plan("Almost there"))
+        self.assertIn("no checklist", plan("Confirmed (not started)"))
+        self.assertIn("unfinished", plan("Done", "Done", "In progress"))
+        self.assertIn("update the status line", plan("Confirmed (in progress)", "Done"))
+        self.assertIn("invalid", plan("Confirmed (in progress)", "Soon"))
 
     def test_size_limits(self):
-        self.write(".agent/handoff/me.md", "## 进度卡片\n" + "- x\n" * 9 + "## 其他\n")
-        self.assertIn("超过 8 行", self.errors())
+        self.write(".agent/handoff/me.md", "## Progress card\n" + "- x\n" * 9 + "## Other\n")
+        self.assertIn("exceeds 8 lines", self.errors())
         self.write(".agent/HANDOFF.md", "x\n" * 81)
-        self.assertIn("超过 80 行", self.errors())
+        self.assertIn("exceeds 80 lines", self.errors())
 
     def test_content_rules(self):
         token = "ghp_" + "a" * 36
         self.write("docs/a.md", f"{token}\nhttps://old.example.com\n")
-        self.write(".agent/banned-literals.txt", "# c\nold.example.com => 已换域名\n")
+        self.write(".agent/banned-literals.txt", "# c\nold.example.com => moved to a new domain\n")
         self.write("sub/.env.local", "x\n")
         self.git("add", "-f", "sub/.env.local")
         out = self.errors()
-        self.assertIn("疑似凭据", out)
+        self.assertIn("possible credential", out)
         self.assertNotIn(token, out)
-        self.assertIn("已换域名", out)
-        self.assertIn("凭据文件", out)
+        self.assertIn("moved to a new domain", out)
+        self.assertIn("credentials file", out)
 
-    def test_shell_variables_before_cjk_need_braces(self):
-        self.write("a.sh", "#!/bin/sh\necho \"${x}，$x done\"\n")
-        self.assertEqual(self.errors(), "")
-        self.write("a.sh", "#!/bin/sh\necho \"$x，\"\n")
-        self.assertIn("a.sh:2", self.errors())
+    def test_template_files_are_english(self):
+        """Template-owned files stay ASCII. That also avoids a macOS bash 3.2 bug with `$var` before multibyte text."""
+        managed = [x for x in (ROOT / "tools/workspace/managed.txt").read_text(encoding="utf-8").splitlines() if x and x[0] != "#"]
+        in_template = "{{PROJECT}}" in (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        for rel in lint.tracked(ROOT):
+            if in_template or any(rel == m or rel.startswith(m + "/") for m in managed):
+                self.assertTrue((ROOT / rel).read_bytes().isascii(), f"{rel} has non-ASCII text")
 
     def test_upgrade_keeps_project_content(self):
         template = self.tmp / "template"
@@ -345,16 +347,16 @@ class Workspace(unittest.TestCase):
         self.write("docs/workflow.md", "new docs\n", template)
         self.write("ws", (template / "ws").read_text(encoding="utf-8") + "# new\n", template)
         agents = (template / "AGENTS.md").read_text(encoding="utf-8")
-        self.write("AGENTS.md", re.sub(r"## 1\. 开工", "## 1. 新规则", agents), template)
+        self.write("AGENTS.md", re.sub(r"## 1\. Starting work", "## 1. New rule", agents), template)
         self.commit("new version", template)
         self.write(".agent/TEMPLATE_SOURCE", f"{template}\n")
-        self.write("AGENTS.md", (self.ws / "AGENTS.md").read_text(encoding="utf-8").replace("## 本工作区", "## 本工作区\n\n我的内容"))
+        self.write("AGENTS.md", (self.ws / "AGENTS.md").read_text(encoding="utf-8").replace("## This workspace", "## This workspace\n\nmy content"))
         self.write(".agents/skills/mine/SKILL.md", "mine\n")
         self.commit("local")
         self.run_ws("upgrade")
         text = (self.ws / "AGENTS.md").read_text(encoding="utf-8")
-        self.assertIn("我的内容", text)
-        self.assertIn("## 1. 新规则", text)
+        self.assertIn("my content", text)
+        self.assertIn("## 1. New rule", text)
         self.assertTrue((self.ws / ".agents/skills/mine/SKILL.md").exists())
         self.assertTrue((self.ws / "ws").read_text(encoding="utf-8").endswith("# new\n"))
         self.assertTrue(os.access(self.ws / "ws", os.X_OK))

@@ -1,48 +1,48 @@
-# 使用习惯：保留什么，改掉什么
+# Working habits: what to keep and what to change
 
-来自一个月、一个人带多个 Agent 的真实开发经历。核心结论：效率主要不来自 Agent 写代码快，而来自**把判断、规则和验证写成文件和检查**，让 Agent 能长时间、并行、可交接地工作。
+These come from a month of real development by one person running several agents. The main lesson: most of the gain comes not from agents writing code quickly, but from **turning judgement, rules and verification into files and checks**, so that agents can work for long stretches, in parallel, and hand over to each other.
 
-“靠什么保证”分三种：**检查**会直接拦下；**工具**是命令替你做对；**规则**只写在 `AGENTS.md`，靠 Agent 遵守。
+There are three kinds of enforcement. A **check** blocks the mistake. A **tool** is a command that does the right thing for you. A **rule** is only written in `AGENTS.md` and relies on agents following it.
 
-## 保留的好习惯
+## Habits worth keeping
 
-| 习惯 | 为什么有效 | 靠什么保证 |
+| Habit | Why it works | Enforced by |
 |---|---|---|
-| 开工先 `./ws sync` | 多台机器、多个会话都从最新基线开始 | 工具；会话启动时自动打印进度 |
-| 工作区与代码分开，每个项目一个仓库 | 方案和交接不混进代码历史，项目能单独发布、授权 | 工具：`./ws new`、`./ws add`；检查：项目代码不能提交进工作区 |
-| 规则只有一份 `AGENTS.md` | 换工具、换会话不用重讲 | 检查：`CLAUDE.md` 必须是软链接 |
-| 先方案、后开发，方案落到 `plans/` | 方向错误在方案阶段改最便宜 | 检查：状态行与清单格式 |
-| 清单实时回写 | “做到哪了”只有一个答案 | 检查：状态行与清单必须一致 |
-| 决策记成 ADR | 后来的 Agent 不会推翻前面的取舍 | 工具：自动编号；检查：编号不重复 |
-| 交接单写下一步和雷区 | 会话中断后能直接接手，不重复踩坑 | 工具：`./ws handoff` |
-| 写清什么直接做、什么先确认 | 不出事故，也不用反复点确认 | 规则 |
-| 一个任务一个 worktree | 并行会话互不干扰 | 工具：`./ws task`；检查：拦截 `git stash` |
-| 一条命令走完检查、PR、CI、合并 | Agent 无法漏掉步骤 | 工具：`./ws ship` |
-| 出事故后举一反三，再加检查 | 提醒会忘，检查不会 | 规则；`/retro` |
-| 按真实用户的路径验收 | 避免“测试过了，用户打不开” | 规则；PR 模板 |
-| 便宜模型做机械活，另一个模型评审 | 省额度，减少同一模型的盲区 | 子代理 `fast-coder`、`reviewer` |
+| Start with `./ws sync` | Every machine and session starts from the latest base | Tool; progress is printed when a session starts |
+| Keep the workspace apart from code, one repository per project | Plans and handoffs stay out of code history; projects can be released and shared separately | Tool: `./ws new`, `./ws add`; check: project code cannot be committed to the workspace |
+| One set of rules in `AGENTS.md` | No need to explain again in another tool or session | Check: `CLAUDE.md` must be a symlink |
+| Plan first, in `plans/` | A wrong direction is cheapest to fix while it is still a plan | Check: status line and checklist format |
+| Update the checklist as you go | There is one answer to "how far along are we?" | Check: status line and checklist must agree |
+| Record decisions as ADRs | Later agents do not undo earlier trade-offs | Tool: automatic numbering; check: no duplicate numbers |
+| Write next steps and landmines in handoff notes | An interrupted session can be picked up without repeating mistakes | Tool: `./ws handoff` |
+| Spell out what to just do and what to confirm | Avoids accidents without constant confirmation prompts | Rule |
+| One worktree per task | Parallel sessions do not disturb each other | Tool: `./ws task`; check: `git stash` is blocked |
+| One command for checks, PR, CI and merge | Agents cannot skip a step | Tool: `./ws ship` |
+| After an incident, look for similar problems and add a check | Reminders are forgotten, checks are not | Rule; `/retro` |
+| Verify along the real user's path | Avoids "the tests pass but users cannot open it" | Rule; PR template |
+| Cheap model for mechanical work, a different model for review | Saves quota and reduces shared blind spots | Subagents `fast-coder` and `reviewer` |
 
-## 改掉的做法
+## Habits changed
 
-| 原来的做法 | 后果 | 模板里的改法 |
+| Before | Consequence | In this template |
 |---|---|---|
-| 规则、交接单只增不减 | 每次开工读上百 KB，重点被淹没；写了“要瘦身”的规则后仍然超标 | 检查：`AGENTS.md` ≤150 行、交接单 ≤80 行、进度卡片 ≤8 行 |
-| 同时开很多方向 | 方案几十份，开发快过实际使用 | 检查：开发中的方案超过 3 个时提醒 |
-| 上游、域名、版本体系反复改 | 返工，旧值反复冒出来 | 方案写推翻条件；检查：废弃值清单 |
-| 分支长期叠加，整批合入 | PR 太大，评审和回退都难 | 规则：叠加 ≤2 层；`ws sync` 提示可清理的 worktree |
-| CI 没过也合并了 | 坏代码进主干 | 工具：没有 CI 或 CI 失败都不合并，并锁定被检查的提交 |
-| 检查命令后接 `\| tail` | 失败被当成成功 | 检查：Claude Code 里直接拦截 |
-| 偶发失败重跑了事 | 掩盖真实问题 | 台账；第二次出现必须处理 |
-| 每个 Agent 都用自己的私有记忆 | 换机器、换工具就丢 | 规则：状态只认仓库里的文件 |
-| 把“以后类似的你直接批准”留在某个会话的记忆里 | 换个会话就不知道，范围也说不清 | 写进 `.agent/t0-paths.txt`，范围明确、可审查 |
-| 让 Agent 登录你的账号替你批准 | 审批失去意义，事后分不清是谁批的 | 规则：禁止；例行改动扩大 T0，其余你自己点或明确说“批准 <项目> PR N” |
-| 在对话里发口令 | 会留在会话记录里 | 规则：只给凭据文件名；已经发过的应轮换 |
-| 只说“继续推进” | Agent 自己决定做什么、做到哪算完 | 给出方案编号和停止条件，见 `workflow.md` 的提示语 |
-| 一条消息里混好几个不相关的主题 | 上下文互相干扰，容易漏项 | 一个会话一个主题；顺带想到的写成新方案草案 |
-| 流程机制越叠越多 | 流程自身的缺陷也要修 | 模板只留一条主路径；`/retro` 时先问能删什么 |
+| Rules and handoff notes only grew | Over 100 KB to read at every start, with the key points buried; a written rule to slim down did not help | Check: `AGENTS.md` at most 150 lines, handoff notes 80, progress cards 8 |
+| Many directions open at once | Dozens of plans; building outpaced real use | Check: warns above 3 plans in progress |
+| Upstream, domains and versioning changed repeatedly | Rework, and old values kept coming back | Plans state when to reconsider; check: list of retired values |
+| Long stacks of branches merged in one go | PRs too large to review or roll back | Rule: at most 2 stacked branches; `ws sync` lists worktrees to clean up |
+| Merging although CI had failed | Broken code on the trunk | Tool: no merge when CI fails or is missing, and the checked commit is pinned |
+| Piping checks into `tail` | Failures looked like successes | Check: blocked in Claude Code |
+| Rerunning flaky failures and moving on | Real problems stayed hidden | Log; the second occurrence must be dealt with |
+| Relying on each agent's private memory | Lost when switching machine or tool | Rule: only files in the repository count as status |
+| Leaving "approve similar ones yourself from now on" in one session's memory | Other sessions do not know it, and its scope is vague | Written in `.agent/t0-paths.txt`: explicit and reviewable |
+| Having an agent log in as you to approve | Approval means nothing, and nobody can tell who approved | Rule: not allowed; widen T0 for routine changes, and otherwise approve it yourself or say "Approve <project> PR N" |
+| Sending passwords in a conversation | They stay in the session records | Rule: give only the credential file name; rotate any already sent |
+| Just saying "continue" | The agent decides what to do and when it is finished | Name the plan items and the stopping condition; see the prompts in `workflow.md` |
+| Several unrelated topics in one message | Contexts interfere and items get missed | One topic per session; write other ideas down as new draft plans |
+| Adding more and more process | The process itself needs debugging | The template has one main path; `/retro` asks first what can be deleted |
 
-## 有意没放进模板的
+## Deliberately left out
 
-- 多环境晋升、镜像同步、分级密级：只有特定项目需要，用到时在项目里加。
-- 自动评审机器人：模型能力不够时误报多，会堵住合并。先用独立评审子代理。
-- 大量子代理并行：成本高，设计容易走样。只用于独立的机械活。
+- Promotion across environments, mirror syncing and data classification: only some projects need them, so add them there.
+- Automatic review bots: a model that is not strong enough gives many false alarms and blocks merging. Start with the independent review subagent.
+- Large numbers of parallel subagents: expensive, and designs drift. Use them only for independent mechanical work.
