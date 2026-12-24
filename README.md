@@ -18,6 +18,7 @@ cd <项目名>
 1. 填 `AGENTS.md` 的“本项目”一节；
 2. 填 `projects/<子项目>/ci/check.sh`，没填之前检查会故意失败；
 3. `./ws check` 通过后提交并推送。
+4. 打开“合并后自动删分支”（模板不会带过去）：`gh repo edit --delete-branch-on-merge`。
 
 以后改进了模板，在项目里运行 `./ws upgrade` 取回。它只更新工具和通用规则，不碰方案、交接单、决策和代码。
 
