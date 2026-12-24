@@ -25,8 +25,17 @@ case "$*" in
   "pr view"*state*) echo MERGED ;;
   "pr view"*) echo 7 ;;
   "pr checks"*) exit "${GH_CHECKS:-0}" ;;
+  "repo view"*) [ -d "$GH_HOST/$3.git" ] ;;
+  "repo create"*)  # repo create <slug> --private --source <dir> --remote origin --push
+    [ -z "${GH_CREATE_FAILS:-}" ] || exit 1
+    git init -q --bare -b main "$GH_HOST/$3.git" && git -C "$6" remote add origin "$GH_HOST/$3.git" &&
+      git -C "$6" push -q -u origin main ;;
 esac
 """
+
+
+class GitError(Exception):
+    pass
 
 
 class Guard(unittest.TestCase):
@@ -60,12 +69,12 @@ class Workspace(unittest.TestCase):
         (bin_dir / "gh").write_text(FAKE_GH)
         (bin_dir / "gh").chmod(0o755)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        self.env.update(HOME=str(self.tmp), PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", GH_LOG=str(self.tmp / "gh.log"),
+        self.env.update(HOME=str(self.tmp), PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", GH_LOG=str(self.tmp / "gh.log"), GH_HOST=str(self.tmp / "github"),
                         GH_MERGED=str(self.tmp / "merged"), GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
                         GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
         self.ws.mkdir()
         for rel in lint.tracked(ROOT) + ["CLAUDE.md", ".claude/skills"]:
-            if rel.startswith("projects/") and rel != "projects/.gitkeep":
+            if rel.startswith("projects/") and rel != "projects/README.md":
                 continue
             (self.ws / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / rel, self.ws / rel, follow_symlinks=False)
@@ -91,7 +100,10 @@ class Workspace(unittest.TestCase):
         self.git("push", "-q", "-u", "origin", "main")
 
     def git(self, *args, cwd=None):
-        return subprocess.run(["git", *args], cwd=cwd or self.ws, env=self.env, check=True, capture_output=True, text=True).stdout.strip()
+        r = subprocess.run(["git", *args], cwd=cwd or self.ws, env=self.env, capture_output=True, text=True)
+        if r.returncode:
+            raise GitError(f"git {args}\n{r.stdout}\n{r.stderr}")
+        return r.stdout.strip()
 
     def commit(self, msg, cwd=None):
         self.git("add", "-A", cwd=cwd)
@@ -121,44 +133,127 @@ class Workspace(unittest.TestCase):
 
     def test_help_lists_every_command(self):
         text = self.run_ws("help")
-        for c in "init sync brief status new task plan adr check ship merge handoff upgrade".split():
+        for c in "init new add sync brief status task check ship merge plan adr handoff upgrade".split():
             self.assertRegex(text, rf"\./ws {c}\b")
         self.assertNotIn("set -", text)
 
-    def test_repos_list_clones_and_updates(self):
-        self.git("clone", "-q", "--bare", str(self.origin), str(self.tmp / "lib.git"))
-        self.write("repos.list", f"# comment\nlib {self.tmp / 'lib.git'}\n")
-        self.assertIn("lib：已克隆", self.run_ws("sync", code=1))  # repos.list itself is uncommitted
+    def new_project(self, name="app"):
+        self.run_ws("new", name, f"owner/{name}")
+        project = self.ws / "projects" / name
+        self.write("ci/check.sh", "#!/bin/sh\nexit 0\n", project)
+        self.commit("configure", project)
+        self.git("push", "-q", cwd=project)
+        return project
+
+    def test_new_creates_a_separate_repository(self):
+        self.run_ws("new", "app", "owner/app")
+        project = self.ws / "projects/app"
+        remote = self.tmp / "github/owner/app.git"
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=project), self.git("rev-parse", "main", cwd=remote))
+        self.assertIn(f"app {remote}", (self.ws / "repos.list").read_text(encoding="utf-8"))
+        self.assertIn("--private", (self.tmp / "gh.log").read_text())
+        files = self.git("ls-files", cwd=project).splitlines()
+        for f in (".gitignore", ".github/workflows/check.yml", ".agent/t0-paths.txt", "AGENTS.md", "CLAUDE.md", "ci/check.sh"):
+            self.assertIn(f, files)
+        self.assertNotIn("{{", self.git("grep", "-h", "", cwd=project).replace("${{", ""))
+        self.assertEqual(self.git("status", "--porcelain"), "M repos.list")  # the workspace never sees project files
+        self.run_ws("check", "app", code=1)  # fails until configured
+        self.assertIn("已在 repos.list", self.run_ws("new", "app", code=1))
+
+    def test_new_refuses_existing_github_repository(self):
+        self.git("init", "-q", "--bare", str(self.tmp / "github/owner/app.git"))
+        self.assertIn("已有 owner/app", self.run_ws("new", "app", "owner/app", code=1))
+        self.assertFalse((self.ws / "projects/app").exists())
+
+    def test_new_can_resume_after_github_failure(self):
+        self.run_ws("new", "app", "owner/app", code=1, GH_CREATE_FAILS="1")
+        self.assertNotIn("app ", (self.ws / "repos.list").read_text(encoding="utf-8"))
+        self.assertIn("没有登记", self.run_ws("sync", code=1))
+        self.run_ws("new", "app", "owner/app")
+        self.assertIn("app ", (self.ws / "repos.list").read_text(encoding="utf-8"))
+
+    def test_other_machine_gets_every_project(self):
+        self.new_project()
         self.run_ws("handoff")
-        self.assertIn("lib：main", self.run_ws("sync"))
-        self.run_ws("task", "new", "x", "lib")
-        self.assertTrue((self.ws / ".worktrees/x/ws").exists())
+        other = self.tmp / "other"
+        self.git("clone", "-q", str(self.origin), str(other))
+        self.assertIn("app：已克隆", self.run_ws("sync", cwd=other))
+        self.assertTrue((other / "projects/app/ci/check.sh").exists())
+        self.assertIn("app：main", self.run_ws("sync", cwd=other))
+
+    def test_sync_reports_unpushed_project_commits(self):
+        project = self.new_project()
+        self.run_ws("handoff")
+        self.write("x", "x\n", project)
+        self.commit("local only", project)
+        self.assertIn("app：main 有未推送的提交", self.run_ws("sync", code=1))
+
+    def test_add_existing_repository_with_master_trunk(self):
+        old = self.tmp / "old"
+        old.mkdir()
+        self.git("init", "-q", "-b", "master", cwd=old)
+        self.write("a", "a\n", old)
+        self.commit("a", old)
+        self.git("clone", "-q", "--bare", str(old), str(self.tmp / "old.git"))
+        self.run_ws("add", str(self.tmp / "old.git"))
+        self.run_ws("handoff")
+        self.assertIn("old：master", self.run_ws("sync"))
+        self.run_ws("task", "new", "old", "x")
+        self.assertTrue((self.ws / ".worktrees/old/x/a").exists())
+
+    def test_project_code_cannot_enter_the_workspace(self):
+        self.write("projects/app/main.py", "x\n")
+        self.git("add", "-A")
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+        self.git("add", "-f", "projects/app/main.py")
+        self.assertIn("被提交进了工作区", self.errors())
+
+    def test_project_commits_use_workspace_hooks(self):
+        project = self.new_project()
+        self.write(".agent/banned-literals.txt", "old.example.com => 已换域名\n")
+        self.write("a.txt", "https://old.example.com\n", project)
+        self.git("add", "-A", cwd=project)
+        with self.assertRaises(GitError) as e:
+            self.git("commit", "-m", "x", cwd=project)
+        self.assertIn("已换域名", str(e.exception))
+        self.write("a.txt", "ok\n", project)
+        self.git("add", "-A", cwd=project)
+        with self.assertRaises(GitError):
+            self.git("commit", "-m", "x\n\nCo-Authored-By: Claude <a@example.com>", cwd=project)
+        self.git("commit", "-m", "x", cwd=project)
 
     def test_task_done_never_loses_work(self):
-        self.run_ws("task", "new", "a")
-        wt = self.ws / ".worktrees/a"
-        self.assertIn("还没合入", self.run_ws("task", "done", "a", code=1))  # brand new, nothing merged
+        self.new_project()
+        self.run_ws("handoff")
+        self.run_ws("task", "new", "app", "a")
+        wt = self.ws / ".worktrees/app/a"
+        self.assertIn("还没合入", self.run_ws("task", "done", "app", "a", code=1))  # brand new, nothing merged
         self.write("docs/a.md", "a\n", wt)
-        self.assertIn("未提交", self.run_ws("task", "done", "a", code=1))
+        self.assertIn("未提交", self.run_ws("task", "done", "app", "a", code=1))
         self.commit("a", wt)
-        self.assertIn("还没合入", self.run_ws("task", "done", "a", code=1))
+        self.assertIn("还没合入", self.run_ws("task", "done", "app", "a", code=1))
         self.assertTrue(wt.exists())
         (self.tmp / "merged").write_text(self.git("rev-parse", "HEAD", cwd=wt) + "\n")  # squash-merged PR
-        self.assertIn("可清理", self.run_ws("sync"))
-        self.run_ws("task", "done", "a")
+        self.assertIn("可清理：./ws task done app a", self.run_ws("sync"))
+        self.run_ws("task", "done", "app", "a")
         self.assertFalse(wt.exists())
-        self.run_ws("task", "new", "b")
-        self.run_ws("task", "done", "b", "--keep-branch")
+        self.run_ws("task", "new", "workspace", "b")
+        self.run_ws("task", "done", "workspace", "b", "--keep-branch")
         self.assertIn("task/b", self.git("branch"))
 
-    def ship(self, rel, code, **env):
+    def ship(self, rel, code, check="exit 0", **env):
+        project = self.new_project()
+        self.write("ci/check.sh", f"#!/bin/sh\n{check}\n", project)
+        if self.git("status", "--porcelain", cwd=project):
+            self.commit("check", project)
+            self.git("push", "-q", cwd=project)
         (self.tmp / "gh.log").write_text("")
-        self.run_ws("task", "new", "s")
-        wt = self.ws / ".worktrees/s"
+        self.run_ws("task", "new", "app", "s")
+        wt = self.ws / ".worktrees/app/s"
         self.write(rel, "x\n", wt)
         self.commit("change", wt)
         self.write("body.md", "body\n", self.tmp)
-        out = self.run_ws("ship", "Title", str(self.tmp / "body.md"), code=code, cwd=wt, **env)
+        out = self.run_ws("ship", "app", "s", "Title", str(self.tmp / "body.md"), code=code, **env)
         return out, (self.tmp / "gh.log").read_text(), self.git("rev-parse", "HEAD", cwd=wt)
 
     def test_ship_t0_merges_the_checked_commit(self):
@@ -166,9 +261,11 @@ class Workspace(unittest.TestCase):
         self.assertIn(f"pr merge 7 --squash --match-head-commit {head}", log)
 
     def test_ship_waits_for_approval_outside_t0(self):
-        out, log, _ = self.ship("projects/p/x.txt", 3)
-        self.assertIn("./ws merge 7", out)
+        out, log, _ = self.ship("src/x.txt", 3)
+        self.assertIn("./ws merge app 7", out)
         self.assertNotIn("pr merge", log)
+        self.run_ws("merge", "app", "7")
+        self.assertIn("--match-head-commit abc123", (self.tmp / "gh.log").read_text())
 
     def test_ship_cannot_widen_its_own_t0(self):
         self.assertNotIn("pr merge", self.ship(".agent/t0-paths.txt", 3)[1])
@@ -177,10 +274,7 @@ class Workspace(unittest.TestCase):
         self.assertNotIn("pr merge", self.ship("docs/x.md", 1, GH_CHECKS="1")[1])
 
     def test_ship_stops_on_failed_local_check(self):
-        self.write("ci/check.sh", "#!/bin/sh\nexit 1\n")
-        self.commit("red")
-        self.git("push", "-q")
-        out, log, _ = self.ship("docs/x.md", 1)
+        out, log, _ = self.ship("docs/x.md", 1, check="exit 1")
         self.assertIn("本地检查未通过", out)
         self.assertNotIn("pr create", log)
 
@@ -195,14 +289,9 @@ class Workspace(unittest.TestCase):
     def test_commit_hooks(self):
         self.write("docs/a.md", "a\n")
         self.git("add", "-A")
-        with self.assertRaises(subprocess.CalledProcessError):
+        with self.assertRaises(GitError):
             self.git("commit", "-m", "x\n\nCo-Authored-By: Claude <a@example.com>")
         self.git("commit", "-m", "x\n\nCo-Authored-By: A Person <a@example.com>")
-
-    def test_new_project_check_fails_until_configured(self):
-        self.run_ws("new", "app")
-        r = subprocess.run([str(self.ws / "projects/app/ci/check.sh")], capture_output=True)
-        self.assertNotEqual(r.returncode, 0)
 
     def test_adr_numbers_continue_after_archive(self):
         self.write(".agent/archive/old.md", "## ADR-008：旧\n")
@@ -259,7 +348,7 @@ class Workspace(unittest.TestCase):
         self.write("AGENTS.md", re.sub(r"## 1\. 开工", "## 1. 新规则", agents), template)
         self.commit("new version", template)
         self.write(".agent/TEMPLATE_SOURCE", f"{template}\n")
-        self.write("AGENTS.md", (self.ws / "AGENTS.md").read_text(encoding="utf-8").replace("## 本项目", "## 本项目\n\n我的内容"))
+        self.write("AGENTS.md", (self.ws / "AGENTS.md").read_text(encoding="utf-8").replace("## 本工作区", "## 本工作区\n\n我的内容"))
         self.write(".agents/skills/mine/SKILL.md", "mine\n")
         self.commit("local")
         self.run_ws("upgrade")

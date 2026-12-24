@@ -9,10 +9,11 @@
       "Bash(./ws check)",
       "Bash(./ws plan *)",
       "Bash(./ws task new *)",
-      "Bash(ci/check.sh *)",
       "Bash(ci/check.sh)"
     ],
     "ask": [
+      "Bash(./ws new *)",
+      "Bash(gh repo create *)",
       "Bash(./ws merge *)",
       "Bash(gh pr merge *)"
     ],
