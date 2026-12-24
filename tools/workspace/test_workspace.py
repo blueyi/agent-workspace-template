@@ -20,10 +20,14 @@ echo "$*" >> "$GH_LOG"
 case "$*" in
   "pr list"*headRefOid*) cat "$GH_MERGED" 2>/dev/null ;;
   "pr list"*) ;;
-  "pr view"*statusCheckRollup*) echo 1 ;;
-  "pr view"*headRefOid*) echo abc123 ;;
+  "pr view"*statusCheckRollup*SUCCESS*) echo "${GH_SUCCEEDED:-1}" ;;
+  "pr view"*statusCheckRollup*) echo "${GH_CHECK_COUNT:-1}" ;;
+  "pr view"*headRefOid*) git ls-remote origin refs/pull/7/head | cut -f1 ;;
+  "pr view"*baseRefName*) echo "${GH_PR_STATE:-OPEN main}" ;;
   "pr view"*state*) echo MERGED ;;
   "pr view"*) echo 7 ;;
+  "pr create"*) git push -q origin HEAD:refs/pull/7/head ;;
+  "api user"*) echo me ;;
   "pr checks"*) exit "${GH_CHECKS:-0}" ;;
   "repo view"*) [ -d "$GH_HOST/$3.git" ] ;;
   "repo create"*)  # repo create <slug> --private --source <dir> --remote origin --push
@@ -261,11 +265,67 @@ class Workspace(unittest.TestCase):
         self.assertIn(f"pr merge 7 --squash --match-head-commit {head}", log)
 
     def test_ship_waits_for_approval_outside_t0(self):
-        out, log, _ = self.ship("src/x.txt", 3)
+        out, log, head = self.ship("src/x.txt", 3)
         self.assertIn("./ws merge app 7", out)
         self.assertNotIn("pr merge", log)
         self.run_ws("merge", "app", "7")
-        self.assertIn("--match-head-commit abc123", (self.tmp / "gh.log").read_text())
+        self.assertIn(f"--match-head-commit {head}", (self.tmp / "gh.log").read_text())
+
+    def merge_refused(self, reason, **env):
+        (self.tmp / "gh.log").write_text("")
+        self.assertIn(reason, self.run_ws("merge", "app", "7", code=1, **env))
+        self.assertNotIn("pr merge", (self.tmp / "gh.log").read_text())
+
+    def test_merge_refuses_what_ci_did_not_prove(self):
+        self.ship("src/x.txt", 3)
+        self.merge_refused("CI did not pass", GH_CHECKS="1")
+        self.merge_refused("no CI checks appeared", GH_CHECK_COUNT="0", WS_POLL_SECONDS="0")
+        self.merge_refused("no CI check succeeded", GH_SUCCEEDED="0")
+        self.merge_refused("not an open PR into main", GH_PR_STATE="MERGED main")
+        self.merge_refused("not an open PR into main", GH_PR_STATE="OPEN other")
+
+    def test_merge_refuses_a_pr_behind_the_trunk(self):
+        self.ship("src/x.txt", 3)
+        project = self.ws / "projects/app"
+        self.write("y", "y\n", project)
+        self.commit("someone else merged first", project)
+        self.git("push", "-q", cwd=project)
+        self.merge_refused("does not contain the latest main")
+        wt = self.ws / ".worktrees/app/s"
+        self.git("fetch", "-q", cwd=wt)
+        self.git("merge", "-q", "--no-edit", "origin/main", cwd=wt)
+        self.git("push", "-q", "origin", "HEAD:refs/pull/7/head", cwd=wt)
+        self.run_ws("merge", "app", "7")
+
+    def test_task_resumes_kept_and_pushed_branches(self):
+        self.new_project()
+        self.run_ws("handoff")
+        self.run_ws("task", "new", "app", "a")
+        wt = self.ws / ".worktrees/app/a"
+        self.write("work", "x\n", wt)
+        self.commit("work", wt)
+        self.git("push", "-q", "-u", "origin", "task/a", cwd=wt)
+        self.run_ws("task", "done", "app", "a", "--keep-branch")
+        self.assertIn("Resumed existing branch task/a", self.run_ws("task", "new", "app", "a"))
+        self.assertTrue((wt / "work").exists())
+        other = self.tmp / "other"
+        self.git("clone", "-q", str(self.origin), str(other))
+        self.run_ws("sync", cwd=other)
+        self.assertIn("Resumed", self.run_ws("task", "new", "app", "a", cwd=other))
+        self.assertTrue((other / ".worktrees/app/a/work").exists())
+        # Once merged, the leftover remote branch goes too, so the name cannot resume old work.
+        (self.tmp / "merged").write_text(self.git("rev-parse", "HEAD", cwd=wt) + "\n")
+        self.run_ws("task", "done", "app", "a")
+        self.assertEqual(self.git("ls-remote", "--heads", "origin", "task/a", cwd=self.ws / "projects/app"), "")
+        self.assertIn("Created", self.run_ws("task", "new", "app", "a"))
+
+    def test_new_uses_the_workspace_owner_by_default(self):
+        self.git("remote", "set-url", "origin", "git@github.com:acme/demo.git")
+        self.run_ws("new", "app")
+        self.assertTrue((self.tmp / "github/acme/app.git").exists())
+        self.git("remote", "set-url", "origin", str(self.origin))
+        self.run_ws("new", "lib")
+        self.assertTrue((self.tmp / "github/me/lib.git").exists())
 
     def test_ship_cannot_widen_its_own_t0(self):
         self.assertNotIn("pr merge", self.ship(".agent/t0-paths.txt", 3)[1])

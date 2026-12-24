@@ -23,7 +23,7 @@ Start agents in the workspace root; otherwise the workspace's rules, skills and 
 3. Run `./ws task new <project> <task>`, then develop and commit in `.worktrees/<project>/<task>/`.
 4. Get `./ws check <project> <task>` to pass, then get an independent review and address the comments.
 5. Run `./ws ship <project> <task> "<title>" <body-file>`. Follow the project's `.github/pull_request_template.md` for the body and keep the file outside the repository.
-6. If it is not T0, wait for approval, then run `./ws merge <project> <pr>`.
+6. If it is not T0, wait for approval, then run `./ws merge <project> <pr>`. If another PR was merged in the meantime, it refuses: run `git merge origin/main` in the task, then ship again.
 7. Update the plan's status, then run `./ws task done <project> <task>` and `./ws handoff`.
 
 Exit codes of `./ws ship`: 0 merged, 3 waiting for approval, anything else failed.
@@ -34,7 +34,7 @@ To change the workspace's own rules or tools, use `workspace` as the project nam
 
 - The session name defaults to the host name. For long-running parallel work on one machine, clone the workspace once per session and name each with the second argument of `./ws init`, or write `name=<session>` in `.ws.local`.
 - Each session edits only its own `.agent/handoff/<session>.md`, so sessions do not conflict.
-- Only one session changes a given branch at a time.
+- Only one session changes a given branch at a time. To take over a task on another machine, run `./ws task new` with the same names: it resumes the pushed branch.
 
 ## GitHub settings
 
