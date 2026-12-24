@@ -1,5 +1,6 @@
-# Cloned by ./ws sync from repos.list; each has its own history
-/repos/
+# Every project under projects/ is its own repository, listed in repos.list
+/projects/*
+!/projects/README.md
 /.worktrees/
 /.ws.local
 .claude/settings.local.json

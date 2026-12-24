@@ -123,7 +123,7 @@ def banned_rules(root):
 
 
 def check_content(root, err, warn):
-    banned = list(banned_rules(root))
+    banned = list(banned_rules(root)) if (root / "repos.list").exists() else list(banned_rules(ROOT))
     for rel in tracked(root):
         name = Path(rel).name
         if matches(name, SECRET_FILES) and not matches(name, SECRET_FILES_OK):
@@ -154,9 +154,21 @@ def check_shell(root, err, warn):
                 err(f"{rel}:{no} 变量后紧跟中文字符，在 macOS 的 bash 3.2 上会出错：写成 ${{变量名}}")
 
 
+def check_projects(root, err, warn):
+    """Project code lives in its own repository, never in the workspace history."""
+    listed = [x.split()[0] for x in (root / "repos.list").read_text(encoding="utf-8").splitlines()
+              if len(x.split()) >= 2 and not x.lstrip().startswith("#")]
+    for n in sorted({n for n in listed if listed.count(n) > 1}):
+        err(f"repos.list 里 {n} 重复登记")
+    out = subprocess.run(["git", "-C", str(root), "ls-files", "projects"], check=True, capture_output=True, text=True).stdout
+    for f in out.splitlines():
+        if f != "projects/README.md":
+            err(f"{f} 被提交进了工作区：项目代码应在它自己的仓库里（./ws new 或 ./ws add）")
+
+
 def run(root):
     errors, warnings = [], []
-    for check in (check_agents, check_handoff, check_plans, check_decisions, check_content, check_shell):
+    for check in (check_agents, check_handoff, check_plans, check_decisions, check_content, check_shell, check_projects):
         check(root, errors.append, warnings.append)
     return errors, warnings
 
@@ -171,12 +183,16 @@ def is_t0(rules_file, files_file):
 def main(argv):
     if argv[:1] == ["--t0"]:
         return 0 if is_t0(argv[1], argv[2]) else 1
-    errors, warnings = run(ROOT)
+    if argv[:1] == ["--content"]:  # a project repository: only the checks that apply to any code
+        errors, warnings = [], []
+        check_content(Path(argv[1]).resolve(), errors.append, warnings.append)
+    else:
+        errors, warnings = run(ROOT)
     for w in warnings:
         print(f"提醒：{w}")
     for e in errors:
         print(f"错误：{e}", file=sys.stderr)
-    print("工作区检查未通过" if errors else "工作区检查通过")
+    print("内容与格式检查未通过" if errors else "内容与格式检查通过")
     return 1 if errors else 0
 
 

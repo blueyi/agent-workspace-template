@@ -1,2 +1,2 @@
-# Independent repositories cloned into repos/ by ./ws sync. One per line: name url
-# Most projects should start in projects/ instead; see docs/workflow.md.
+# Project repositories. ./ws sync clones each one into projects/<name>. One per line: name url
+# Maintained by ./ws new and ./ws add.
