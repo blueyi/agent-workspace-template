@@ -1,0 +1,2 @@
+# Retired values that must not come back: old domains, renamed commands, dropped names.
+# One per line: literal => reason. Checked by ci/check.sh in every file outside .agent/.

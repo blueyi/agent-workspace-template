@@ -1,0 +1,274 @@
+"""Tests for the workspace tools. They use temporary repositories only: no network, no real config."""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+import guard  # noqa: E402
+import lint  # noqa: E402
+
+FAKE_GH = """#!/bin/sh
+echo "$*" >> "$GH_LOG"
+case "$*" in
+  "pr list"*headRefOid*) cat "$GH_MERGED" 2>/dev/null ;;
+  "pr list"*) ;;
+  "pr view"*statusCheckRollup*) echo 1 ;;
+  "pr view"*headRefOid*) echo abc123 ;;
+  "pr view"*state*) echo MERGED ;;
+  "pr view"*) echo 7 ;;
+  "pr checks"*) exit "${GH_CHECKS:-0}" ;;
+esac
+"""
+
+
+class Guard(unittest.TestCase):
+    def test_blocks(self):
+        for c in ["git stash", "git -C repo stash pop", "cd a && git stash -u", "git push --force", "git push -f origin x",
+                  "git push origin x --force-with-lease", "git push origin +main", "git reset --hard", "git reset HEAD~1 --hard",
+                  "git commit --no-verify -m x", "ci/check.sh | tail -5", "./ws check 2>&1 | tee out", "./ws ship t b | cat"]:
+            self.assertIsNotNone(guard.blocked(c), c)
+
+    def test_allows(self):
+        for c in ["git stash list", "git status", "git push -u origin feat/f", "git push origin my-fix", "git reset HEAD a",
+                  "git commit -m 'ban git stash and --no-verify'", "ci/check.sh || echo failed", "ci/check.sh > out 2>&1",
+                  "ci/check.sh; ls | head", "cat > f <<'EOF'\ngit reset --hard\nEOF\nls"]:
+            self.assertIsNone(guard.blocked(c), c)
+
+    def test_hook_protocol(self):
+        def run(data):
+            return subprocess.run([sys.executable, str(HERE / "guard.py")], input=data, text=True, capture_output=True).returncode
+        self.assertEqual(run(json.dumps({"tool_input": {"command": "git stash"}})), 2)
+        self.assertEqual(run(json.dumps({"tool_input": {"command": "ls"}})), 0)
+        self.assertEqual(run("not json"), 0)
+
+
+class Workspace(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.ws, self.origin = self.tmp / "ws", self.tmp / "origin.git"
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "gh").write_text(FAKE_GH)
+        (bin_dir / "gh").chmod(0o755)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        self.env.update(HOME=str(self.tmp), PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", GH_LOG=str(self.tmp / "gh.log"),
+                        GH_MERGED=str(self.tmp / "merged"), GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+        self.ws.mkdir()
+        for rel in lint.tracked(ROOT) + ["CLAUDE.md", ".claude/skills"]:
+            if rel.startswith("projects/") and rel != "projects/.gitkeep":
+                continue
+            (self.ws / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / rel, self.ws / rel, follow_symlinks=False)
+        # Start from template state even when these tests run inside an initialised project.
+        agents = self.ws / "AGENTS.md"
+        agents.write_text("# {{PROJECT}}\n\n" + agents.read_text(encoding="utf-8").split("\n", 1)[1], encoding="utf-8")
+        for d in ("plans", ".agent/handoff", ".agent/archive"):
+            for f in (self.ws / d).glob("*.md"):
+                if f.name != "README.md":
+                    f.unlink()
+        for f in ("DECISIONS.md", "HANDOFF.md"):
+            (self.ws / ".agent" / f).write_text("# x\n", encoding="utf-8")
+        (self.ws / ".agent/banned-literals.txt").write_text("", encoding="utf-8")
+        (self.ws / ".agent/t0-paths.txt").write_text("plans/\ndocs/\n", encoding="utf-8")
+        (self.ws / "repos.list").write_text("", encoding="utf-8")
+        # The real gate runs these tests; a stub keeps `ship` from recursing.
+        (self.ws / "ci/check.sh").write_text("#!/bin/sh\nexit 0\n")
+        self.git("init", "-q", "-b", "main")
+        self.git("init", "-q", "--bare", "-b", "main", str(self.origin))
+        self.git("remote", "add", "origin", str(self.origin))
+        self.run_ws("init", "demo", "me")
+        self.commit("init")
+        self.git("push", "-q", "-u", "origin", "main")
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git", *args], cwd=cwd or self.ws, env=self.env, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, msg, cwd=None):
+        self.git("add", "-A", cwd=cwd)
+        self.git("commit", "-q", "-m", msg, cwd=cwd)
+
+    def run_ws(self, *args, code=0, cwd=None, **env):
+        r = subprocess.run([shutil.which("bash"), str((cwd or self.ws) / "ws"), *args], cwd=cwd or self.ws, env={**self.env, **env},
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, code, f"ws {args}\n{r.stdout}\n{r.stderr}")
+        return r.stdout + r.stderr
+
+    def errors(self):
+        return "\n".join(lint.run(self.ws)[0])
+
+    def write(self, rel, text, base=None):
+        f = (base or self.ws) / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+
+    def test_init_and_sync(self):
+        self.assertEqual(self.errors(), "")
+        self.assertNotIn("{{", (self.ws / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("已经初始化过", self.run_ws("init", "again", code=1))
+        self.assertIn("[me]", self.run_ws("sync"))
+        self.git("remote", "set-url", "origin", str(self.tmp / "gone"))
+        self.assertIn("fetch 失败", self.run_ws("sync", code=1))
+
+    def test_help_lists_every_command(self):
+        text = self.run_ws("help")
+        for c in "init sync brief status new task plan adr check ship merge handoff upgrade".split():
+            self.assertRegex(text, rf"\./ws {c}\b")
+        self.assertNotIn("set -", text)
+
+    def test_repos_list_clones_and_updates(self):
+        self.git("clone", "-q", "--bare", str(self.origin), str(self.tmp / "lib.git"))
+        self.write("repos.list", f"# comment\nlib {self.tmp / 'lib.git'}\n")
+        self.assertIn("lib：已克隆", self.run_ws("sync", code=1))  # repos.list itself is uncommitted
+        self.run_ws("handoff")
+        self.assertIn("lib：main", self.run_ws("sync"))
+        self.run_ws("task", "new", "x", "lib")
+        self.assertTrue((self.ws / ".worktrees/x/ws").exists())
+
+    def test_task_done_never_loses_work(self):
+        self.run_ws("task", "new", "a")
+        wt = self.ws / ".worktrees/a"
+        self.assertIn("还没合入", self.run_ws("task", "done", "a", code=1))  # brand new, nothing merged
+        self.write("docs/a.md", "a\n", wt)
+        self.assertIn("未提交", self.run_ws("task", "done", "a", code=1))
+        self.commit("a", wt)
+        self.assertIn("还没合入", self.run_ws("task", "done", "a", code=1))
+        self.assertTrue(wt.exists())
+        (self.tmp / "merged").write_text(self.git("rev-parse", "HEAD", cwd=wt) + "\n")  # squash-merged PR
+        self.assertIn("可清理", self.run_ws("sync"))
+        self.run_ws("task", "done", "a")
+        self.assertFalse(wt.exists())
+        self.run_ws("task", "new", "b")
+        self.run_ws("task", "done", "b", "--keep-branch")
+        self.assertIn("task/b", self.git("branch"))
+
+    def ship(self, rel, code, **env):
+        (self.tmp / "gh.log").write_text("")
+        self.run_ws("task", "new", "s")
+        wt = self.ws / ".worktrees/s"
+        self.write(rel, "x\n", wt)
+        self.commit("change", wt)
+        self.write("body.md", "body\n", self.tmp)
+        out = self.run_ws("ship", "Title", str(self.tmp / "body.md"), code=code, cwd=wt, **env)
+        return out, (self.tmp / "gh.log").read_text(), self.git("rev-parse", "HEAD", cwd=wt)
+
+    def test_ship_t0_merges_the_checked_commit(self):
+        _, log, head = self.ship("docs/x.md", 0)
+        self.assertIn(f"pr merge 7 --squash --match-head-commit {head}", log)
+
+    def test_ship_waits_for_approval_outside_t0(self):
+        out, log, _ = self.ship("projects/p/x.txt", 3)
+        self.assertIn("./ws merge 7", out)
+        self.assertNotIn("pr merge", log)
+
+    def test_ship_cannot_widen_its_own_t0(self):
+        self.assertNotIn("pr merge", self.ship(".agent/t0-paths.txt", 3)[1])
+
+    def test_ship_stops_on_red_ci(self):
+        self.assertNotIn("pr merge", self.ship("docs/x.md", 1, GH_CHECKS="1")[1])
+
+    def test_ship_stops_on_failed_local_check(self):
+        self.write("ci/check.sh", "#!/bin/sh\nexit 1\n")
+        self.commit("red")
+        self.git("push", "-q")
+        out, log, _ = self.ship("docs/x.md", 1)
+        self.assertIn("本地检查未通过", out)
+        self.assertNotIn("pr create", log)
+
+    def test_handoff(self):
+        self.run_ws("plan", "new", "topic", "A & B / C")
+        self.assertIn("# A & B / C", (self.ws / "plans/topic-plan.md").read_text(encoding="utf-8"))
+        self.run_ws("handoff", "note")
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "main", cwd=self.origin))
+        self.write("AGENTS.md", (self.ws / "AGENTS.md").read_text(encoding="utf-8") + "x\n")
+        self.assertIn("以外的改动", self.run_ws("handoff", code=1))
+
+    def test_commit_hooks(self):
+        self.write("docs/a.md", "a\n")
+        self.git("add", "-A")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git("commit", "-m", "x\n\nCo-Authored-By: Claude <a@example.com>")
+        self.git("commit", "-m", "x\n\nCo-Authored-By: A Person <a@example.com>")
+
+    def test_new_project_check_fails_until_configured(self):
+        self.run_ws("new", "app")
+        r = subprocess.run([str(self.ws / "projects/app/ci/check.sh")], capture_output=True)
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_adr_numbers_continue_after_archive(self):
+        self.write(".agent/archive/old.md", "## ADR-008：旧\n")
+        self.assertIn("ADR-009", self.run_ws("adr", "新决策"))
+        self.write(".agent/archive/old.md", "")
+        self.write(".agent/DECISIONS.md", "## ADR-001：a\n## ADR-001：b\n")
+        self.assertIn("编号重复", self.errors())
+
+    def test_plan_rules(self):
+        def plan(status, *items):
+            rows = "".join(f"| {i} | x | {s} |\n" for i, s in enumerate(items))
+            body = f"\n## 待开发清单\n\n| 编号 | 内容 | 状态 |\n|---|---|---|\n{rows}" if items else ""
+            self.write("plans/a-plan.md", f"# a\n\n**状态：{status}**\n{body}")
+            return self.errors()
+        self.assertEqual(plan("草案（待确认）"), "")
+        self.assertEqual(plan("已确认（开发中）", "已完成", "阻塞（等账号）"), "")
+        self.assertEqual(plan("已完成", "已完成"), "")
+        self.assertIn("状态行", plan("差不多了"))
+        self.assertIn("没有待开发清单", plan("已确认（待开发）"))
+        self.assertIn("还有未完成", plan("已完成", "已完成", "开发中"))
+        self.assertIn("更新开头", plan("已确认（开发中）", "已完成"))
+        self.assertIn("不合法", plan("已确认（开发中）", "快了"))
+
+    def test_size_limits(self):
+        self.write(".agent/handoff/me.md", "## 进度卡片\n" + "- x\n" * 9 + "## 其他\n")
+        self.assertIn("超过 8 行", self.errors())
+        self.write(".agent/HANDOFF.md", "x\n" * 81)
+        self.assertIn("超过 80 行", self.errors())
+
+    def test_content_rules(self):
+        token = "ghp_" + "a" * 36
+        self.write("docs/a.md", f"{token}\nhttps://old.example.com\n")
+        self.write(".agent/banned-literals.txt", "# c\nold.example.com => 已换域名\n")
+        self.write("sub/.env.local", "x\n")
+        self.git("add", "-f", "sub/.env.local")
+        out = self.errors()
+        self.assertIn("疑似凭据", out)
+        self.assertNotIn(token, out)
+        self.assertIn("已换域名", out)
+        self.assertIn("凭据文件", out)
+
+    def test_upgrade_keeps_project_content(self):
+        template = self.tmp / "template"
+        self.git("clone", "-q", str(self.origin), str(template))
+        self.write("docs/workflow.md", "new docs\n", template)
+        self.write("ws", (template / "ws").read_text(encoding="utf-8") + "# new\n", template)
+        agents = (template / "AGENTS.md").read_text(encoding="utf-8")
+        self.write("AGENTS.md", re.sub(r"## 1\. 开工", "## 1. 新规则", agents), template)
+        self.commit("new version", template)
+        self.write(".agent/TEMPLATE_SOURCE", f"{template}\n")
+        self.write("AGENTS.md", (self.ws / "AGENTS.md").read_text(encoding="utf-8").replace("## 本项目", "## 本项目\n\n我的内容"))
+        self.write(".agents/skills/mine/SKILL.md", "mine\n")
+        self.commit("local")
+        self.run_ws("upgrade")
+        text = (self.ws / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("我的内容", text)
+        self.assertIn("## 1. 新规则", text)
+        self.assertTrue((self.ws / ".agents/skills/mine/SKILL.md").exists())
+        self.assertTrue((self.ws / "ws").read_text(encoding="utf-8").endswith("# new\n"))
+        self.assertTrue(os.access(self.ws / "ws", os.X_OK))
+
+    def test_managed_paths_exist(self):
+        for line in (ROOT / "tools/workspace/managed.txt").read_text(encoding="utf-8").splitlines():
+            if line and not line.startswith("#"):
+                self.assertTrue((ROOT / line).exists(), line)
+
+
+if __name__ == "__main__":
+    unittest.main()
