@@ -61,5 +61,5 @@ In Claude Code you can also use `/start`, `/plan-first`, `/handoff` and `/retro`
 | `projects/` | Separate project repositories, not part of the workspace's Git history |
 | `repos.list` | Project registry: names and repository addresses |
 | `tools/workspace/templates/project/` | Skeleton that `./ws new` uses for new projects |
-| `docs/agent-practices.md` | Which habits were kept or changed, and what enforces them |
+| `docs/agent-practices.md` | Good practices, common pitfalls, and what enforces each |
 | `docs/workflow.md` | Workflow details, how to split projects, useful prompts |
