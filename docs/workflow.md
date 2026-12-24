@@ -34,6 +34,10 @@
 
 `./ws ship` 只约束走它的人。GitHub 计划支持时，给 `main` 加规则：必须通过 `check`、禁止强推。`./ws handoff` 直接推 `main`，所以“必须走 PR”的规则要给自己留例外；不留例外时，交接也得走 PR。
 
+## macOS 与 Linux
+
+平时 CI 只跑 Linux。改过 `ws`、脚本或工具后，手动加跑一次 macOS：`gh workflow run check.yml`。
+
 ## 常用提示语
 
 | 场景 | 说法 |
