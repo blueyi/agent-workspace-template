@@ -143,9 +143,20 @@ def check_content(root, err, warn):
                     err(f"{rel}:{no} 出现已废弃的值 {literal}：{reason}")
 
 
+def check_shell(root, err, warn):
+    """macOS bash 3.2 reads the bytes of a following CJK character as part of an unbraced variable name."""
+    for rel in tracked(root):
+        head = (root / rel).read_bytes()[:64].split(b"\n")[0]
+        if not (head.startswith(b"#!") and b"sh" in head):
+            continue
+        for no, line in enumerate((root / rel).read_text(encoding="utf-8").splitlines(), 1):
+            if re.search(r"\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7f]", line):
+                err(f"{rel}:{no} 变量后紧跟中文字符，在 macOS 的 bash 3.2 上会出错：写成 ${{变量名}}")
+
+
 def run(root):
     errors, warnings = [], []
-    for check in (check_agents, check_handoff, check_plans, check_decisions, check_content):
+    for check in (check_agents, check_handoff, check_plans, check_decisions, check_content, check_shell):
         check(root, errors.append, warnings.append)
     return errors, warnings
 

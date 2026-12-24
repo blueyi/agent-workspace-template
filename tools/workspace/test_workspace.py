@@ -115,7 +115,7 @@ class Workspace(unittest.TestCase):
         self.assertEqual(self.errors(), "")
         self.assertNotIn("{{", (self.ws / "README.md").read_text(encoding="utf-8"))
         self.assertIn("已经初始化过", self.run_ws("init", "again", code=1))
-        self.assertIn("[me]", self.run_ws("sync"))
+        self.assertIn("[me]（本会话）", self.run_ws("sync"))
         self.git("remote", "set-url", "origin", str(self.tmp / "gone"))
         self.assertIn("fetch 失败", self.run_ws("sync", code=1))
 
@@ -243,6 +243,12 @@ class Workspace(unittest.TestCase):
         self.assertNotIn(token, out)
         self.assertIn("已换域名", out)
         self.assertIn("凭据文件", out)
+
+    def test_shell_variables_before_cjk_need_braces(self):
+        self.write("a.sh", "#!/bin/sh\necho \"${x}，$x done\"\n")
+        self.assertEqual(self.errors(), "")
+        self.write("a.sh", "#!/bin/sh\necho \"$x，\"\n")
+        self.assertIn("a.sh:2", self.errors())
 
     def test_upgrade_keeps_project_content(self):
         template = self.tmp / "template"

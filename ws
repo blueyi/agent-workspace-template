@@ -68,19 +68,19 @@ cmd_init() {
   render "$ROOT/AGENTS.md" "$ROOT/AGENTS.md" "PROJECT=$1" || die "写入 AGENTS.md 失败"
   render "$TOOLS/templates/README.md" "$ROOT/README.md" "PROJECT=$1" || die "写入 README.md 失败"
   setup_local || die "建交接单失败"
-  echo "已初始化 $1。下一步：补全 AGENTS.md 的“本项目”一节，./ws check，然后提交并推送。"
+  echo "已初始化 ${1}。下一步：补全 AGENTS.md 的“本项目”一节，./ws check，然后提交并推送。"
 }
 
 update_repo() { # <dir> <label>
   local dir="$1" label="$2" br
-  git -C "$dir" remote get-url origin >/dev/null 2>&1 || { echo "$label：没有 origin，跳过"; return 0; }
-  GIT_TERMINAL_PROMPT=0 git -C "$dir" fetch -q --prune origin || { echo "$label：fetch 失败，本地可能不是最新"; return 1; }
+  git -C "$dir" remote get-url origin >/dev/null 2>&1 || { echo "${label}：没有 origin，跳过"; return 0; }
+  GIT_TERMINAL_PROMPT=0 git -C "$dir" fetch -q --prune origin || { echo "${label}：fetch 失败，本地可能不是最新"; return 1; }
   br="$(branch_of "$dir")"
-  if [ "$br" != main ]; then echo "$label：在分支 $br，只 fetch"; return 0; fi
-  if dirty_tracked "$dir"; then echo "$label：main 上有未提交的改动，只 fetch"; return 1; fi
-  git -C "$dir" rev-parse -q --verify origin/main >/dev/null || { echo "$label：远端还没有 main，跳过"; return 0; }
-  git -C "$dir" merge -q --ff-only origin/main 2>/dev/null || { echo "$label：main 与 origin/main 分叉，需要手动处理"; return 1; }
-  echo "$label：main $(git -C "$dir" log -1 --format='%h %s')"
+  if [ "$br" != main ]; then echo "${label}：在分支 ${br}，只 fetch"; return 0; fi
+  if dirty_tracked "$dir"; then echo "${label}：main 上有未提交的改动，只 fetch"; return 1; fi
+  git -C "$dir" rev-parse -q --verify origin/main >/dev/null || { echo "${label}：远端还没有 main，跳过"; return 0; }
+  git -C "$dir" merge -q --ff-only origin/main 2>/dev/null || { echo "${label}：main 与 origin/main 分叉，需要手动处理"; return 1; }
+  echo "${label}：main $(git -C "$dir" log -1 --format='%h %s')"
 }
 
 cmd_sync() {
@@ -94,7 +94,7 @@ cmd_sync() {
       update_repo "$ROOT/repos/$name" "$name" || rc=1
     else
       mkdir -p "$ROOT/repos"
-      if GIT_TERMINAL_PROMPT=0 git clone -q "$url" "$ROOT/repos/$name" </dev/null; then echo "$name：已克隆"; else echo "$name：克隆失败"; rc=1; fi
+      if GIT_TERMINAL_PROMPT=0 git clone -q "$url" "$ROOT/repos/$name" </dev/null; then echo "${name}：已克隆"; else echo "${name}：克隆失败"; rc=1; fi
     fi
   done <<EOF
 $(repos)
@@ -110,7 +110,7 @@ cmd_brief() {
   echo; echo "== 进度卡片（.agent/handoff/）=="
   for f in "$ROOT"/.agent/handoff/*.md; do
     [ -e "$f" ] || continue
-    echo "[$(basename "$f" .md)]"
+    if [ "$(basename "$f" .md)" = "$(session_name)" ]; then echo "[$(basename "$f" .md)]（本会话）"; else echo "[$(basename "$f" .md)]"; fi
     awk '/^## /{p=($0 ~ /^## 进度卡片/); next} p && NF' "$f"
   done
   echo; echo "== 进行中的方案 =="
@@ -122,8 +122,8 @@ cmd_status() {
   echo "工作区：$(git -C "$ROOT" status -sb | head -1)，$(git -C "$ROOT" status --porcelain | wc -l | tr -d ' ') 个文件有改动"
   repos | while read -r name url; do
     if [ -d "$ROOT/repos/$name/.git" ]; then
-      echo "$name：$(git -C "$ROOT/repos/$name" status -sb | head -1)，$(git -C "$ROOT/repos/$name" status --porcelain | wc -l | tr -d ' ') 个文件有改动"
-    else echo "$name：未克隆"; fi
+      echo "${name}：$(git -C "$ROOT/repos/$name" status -sb | head -1)，$(git -C "$ROOT/repos/$name" status --porcelain | wc -l | tr -d ' ') 个文件有改动"
+    else echo "${name}：未克隆"; fi
   done
   for_each_task show_task
 }
@@ -155,13 +155,13 @@ cmd_task() {
   case "$action" in
     new)
       repo="$ROOT"
-      if [ -n "${3:-}" ]; then valid_name "$3"; repo="$ROOT/repos/$3"; [ -d "$repo/.git" ] || die "没有 repos/$3，先 ./ws sync"; fi
+      if [ -n "${3:-}" ]; then valid_name "$3"; repo="$ROOT/repos/$3"; [ -d "$repo/.git" ] || die "没有 repos/${3}，先 ./ws sync"; fi
       [ ! -e "$dir" ] || die "$dir 已存在"
       git -C "$repo" fetch -q origin || die "fetch 失败，不从可能过期的基线建分支"
       git -C "$repo" worktree add -q --no-track -b "task/$name" "$dir" origin/main || die "建 worktree 失败"
       base="$(git -C "$dir" rev-parse HEAD)"
       git -C "$dir" config "branch.task/$name.wsBase" "$base"
-      echo "已建 .worktrees/$name（分支 task/$name，基于 $(git -C "$dir" log -1 --format=%h)）" ;;
+      echo "已建 .worktrees/${name}（分支 task/${name}，基于 $(git -C "$dir" log -1 --format=%h)）" ;;
     done)
       [ -e "$dir/.git" ] || die "没有 .worktrees/$name"
       [ -z "$(git -C "$dir" status --porcelain)" ] || die "$name 有未提交的改动，不删除"
@@ -187,7 +187,7 @@ cmd_new() {
   render "$TOOLS/templates/project-AGENTS.md" "$dir/AGENTS.md" "NAME=$1" || die "写入失败"
   render "$TOOLS/templates/project-check.sh" "$dir/ci/check.sh" "NAME=$1" || die "写入失败"
   chmod +x "$dir/ci/check.sh"; ln -s AGENTS.md "$dir/CLAUDE.md"
-  echo "已建 projects/$1。先填 AGENTS.md 和 ci/check.sh，没填之前检查会失败。"
+  echo "已建 projects/${1}。先填 AGENTS.md 和 ci/check.sh，没填之前检查会失败。"
 }
 
 cmd_plan() {
@@ -214,7 +214,7 @@ cmd_adr() {
   last="$(cat "$ROOT/.agent/DECISIONS.md" "$ROOT"/.agent/archive/*.md 2>/dev/null | sed -n 's/^## ADR-0*\([0-9][0-9]*\).*/\1/p' | sort -n | tail -1)"
   id="$(printf '%03d' $(( ${last:-0} + 1 )))"
   printf '\n## ADR-%s：%s（%s，待用户确认）\n\n- **背景**：\n- **决定**：\n- **不可违背的约束**：\n- **推翻条件**：\n' "$id" "$1" "$(date +%Y-%m-%d)" >> "$ROOT/.agent/DECISIONS.md"
-  echo "已追加 ADR-$id，补全后 ./ws handoff 推送占号"
+  echo "已追加 ADR-${id}，补全后 ./ws handoff 推送占号"
 }
 
 wait_checks() { # <pr>: succeeds only when at least one check exists and all pass
