@@ -19,7 +19,7 @@ jobs:
       - run: ci/check.sh
   check-macos:
     if: github.event_name == 'workflow_dispatch' && inputs.macos
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
       - run: /bin/bash ci/check.sh
