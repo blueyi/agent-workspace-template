@@ -326,7 +326,7 @@ cmd_adr() {
 }
 
 wait_checks() { # <pr> <head sha>: passes only when the repository's own CI ran on this commit and everything passed
-  local pr="$1" head="$2" i=0 own=true count
+  local pr="$1" head="$2" i=0 own=true count jobs
   # Third-party checks often report first. If the repository has workflows, wait for one of those.
   if [ -d .github/workflows ]; then own='(.workflowName // "") != ""'; fi
   count="if .headRefOid == \"$head\" then [.statusCheckRollup[] | select($own)] else [] end"
@@ -335,6 +335,12 @@ wait_checks() { # <pr> <head sha>: passes only when the repository's own CI ran 
     sleep "${WS_POLL_SECONDS:-10}"
   done
   gh pr checks "$pr" --watch --interval 10 || return 1
+  # That exits 0 for a cancelled job, and a job that ran out of time counts as cancelled. So read every result.
+  jobs="$(gh pr checks "$pr" --json bucket,state,name --jq '.[] | "\(.bucket) \(.state) \(.name)"')" ||
+    { echo "could not read the results of the CI checks" >&2; return 1; }
+  if jobs="$(printf '%s\n' "$jobs" | grep -Ev '^(pass|skipping) |^$')"; then
+    printf 'CI checks that neither succeeded nor were skipped:\n%s\n' "$(printf '%s\n' "$jobs" | cut -d' ' -f2-)" >&2; return 1
+  fi
   # Skipped jobs are not failures, but a run where everything was skipped proves nothing.
   if [ "$(gh pr view "$pr" --json headRefOid,statusCheckRollup --jq "$count | map(select((.conclusion // .state) == \"SUCCESS\")) | length")" = 0 ]; then
     echo "no CI check succeeded on $head" >&2; return 1
