@@ -23,7 +23,7 @@ Start agents in the workspace root; otherwise the workspace's rules, skills and 
 3. Run `./ws task new <project> <task>`, then develop and commit in `.worktrees/<project>/<task>/`.
 4. Get `./ws check <project> <task>` to pass, then get an independent review and address the comments.
 5. Run `./ws ship <project> <task> "<title>" <body-file>`. Follow the project's `.github/pull_request_template.md` for the body and keep the file outside the repository.
-6. It merges once CI is green. If another PR was merged in the meantime, it refuses: run `git merge origin/main` in the task, then ship again.
+6. It merges once CI is green: every job succeeded or was skipped. A cancelled job, such as one that ran out of time, stops the merge, and so does an unfinished one: rerun it or wait, then `./ws merge <project> <pr>`. If another PR was merged in the meantime, it refuses: run `git merge origin/main` in the task, then ship again.
 7. Update the plan's status, then run `./ws task done <project> <task>` and `./ws handoff`.
 
 Merging does not wait for approval in any repository, so `ci/check.sh` and the independent review are what protect the trunk. Use `./ws ship ... --no-merge` when the user wants to look first, and `./ws merge <project> <pr>` for a PR that is already open. A repository that must have human approval should require it in its GitHub branch protection; the merge then fails until it is given.

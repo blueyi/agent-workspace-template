@@ -20,14 +20,15 @@ echo "$*" >> "$GH_LOG"
 case "$*" in
   "pr list"*headRefOid*) cat "$GH_MERGED" 2>/dev/null ;;
   "pr list"*) ;;
-  "pr view"*statusCheckRollup*SUCCESS*) echo "${GH_SUCCEEDED:-1}" ;;
-  "pr view"*statusCheckRollup*) echo "${GH_CHECK_COUNT:-1}" ;;
+  "pr view"*statusCheckRollup*SUCCESS*) echo "${GH_SUCCEEDED-1}" ;;
+  "pr view"*statusCheckRollup*) echo "${GH_CHECK_COUNT-1}" ;;
   "pr view"*headRefOid*) git ls-remote origin refs/pull/7/head | cut -f1 ;;
   "pr view"*baseRefName*) echo "${GH_PR_STATE:-OPEN main}" ;;
   "pr view"*state*) echo MERGED ;;
   "pr view"*) echo 7 ;;
   "pr create"*) git push -q origin HEAD:refs/pull/7/head ;;
   "api user"*) echo me ;;
+  "pr checks"*--json*) printf '%b\\n' "${GH_JOBS-pass SUCCESS check}"; exit "${GH_JOBS_EXIT:-0}" ;;
   "pr checks"*) exit "${GH_CHECKS:-0}" ;;
   "repo view"*) [ -d "$GH_HOST/$3.git" ] ;;
   "repo create"*)  # repo create <slug> --private --source <dir> --remote origin --push
@@ -280,8 +281,24 @@ class Workspace(unittest.TestCase):
         self.merge_refused("CI did not pass", GH_CHECKS="1")
         self.merge_refused("no CI checks appeared", GH_CHECK_COUNT="0", WS_POLL_SECONDS="0")
         self.merge_refused("no CI check succeeded", GH_SUCCEEDED="0")
+        # gh pr checks exits 0 for a cancelled job, which is also what a job that ran out of time becomes.
+        self.merge_refused("CANCELLED slow job", GH_JOBS="pass SUCCESS check\\ncancel CANCELLED slow job")
+        self.merge_refused("QUEUED late job", GH_JOBS="pass SUCCESS check\\npending QUEUED late job")
+        self.merge_refused("could not read", GH_JOBS_EXIT="1")
+        # An empty answer is what a failed gh leaves behind.
+        self.merge_refused("no CI checks appeared", GH_CHECK_COUNT="", WS_POLL_SECONDS="0")
+        self.merge_refused("no CI check succeeded", GH_JOBS="", GH_SUCCEEDED="")
         self.merge_refused("not an open PR into main", GH_PR_STATE="MERGED main")
         self.merge_refused("not an open PR into main", GH_PR_STATE="OPEN other")
+
+    def test_a_skipped_job_does_not_stop_the_merge(self):
+        _, log, _ = self.ship("src/x.txt", 0, GH_JOBS="pass SUCCESS check\\nskipping SKIPPED check-macos")
+        self.assertIn("pr merge 7", log)
+
+    def test_ship_stops_on_a_cancelled_job(self):
+        out, log, _ = self.ship("src/x.txt", 1, GH_JOBS="pass SUCCESS check\\ncancel CANCELLED slow job")
+        self.assertIn("CANCELLED slow job", out)
+        self.assertNotIn("pr merge", log)
 
     def test_merge_refuses_a_pr_behind_the_trunk(self):
         self.ship("src/x.txt", 0, merge=False)
