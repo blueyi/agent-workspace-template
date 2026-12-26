@@ -20,15 +20,15 @@ echo "$*" >> "$GH_LOG"
 case "$*" in
   "pr list"*headRefOid*) cat "$GH_MERGED" 2>/dev/null ;;
   "pr list"*) ;;
-  "pr view"*statusCheckRollup*SUCCESS*) echo "${GH_SUCCEEDED:-1}" ;;
-  "pr view"*statusCheckRollup*) echo "${GH_CHECK_COUNT:-1}" ;;
+  "pr view"*statusCheckRollup*SUCCESS*) echo "${GH_SUCCEEDED-1}" ;;
+  "pr view"*statusCheckRollup*) echo "${GH_CHECK_COUNT-1}" ;;
   "pr view"*headRefOid*) git ls-remote origin refs/pull/7/head | cut -f1 ;;
   "pr view"*baseRefName*) echo "${GH_PR_STATE:-OPEN main}" ;;
   "pr view"*state*) echo MERGED ;;
   "pr view"*) echo 7 ;;
   "pr create"*) git push -q origin HEAD:refs/pull/7/head ;;
   "api user"*) echo me ;;
-  "pr checks"*--json*) printf '%b\\n' "${GH_JOBS:-pass SUCCESS check}"; exit "${GH_JOBS_EXIT:-0}" ;;
+  "pr checks"*--json*) printf '%b\\n' "${GH_JOBS-pass SUCCESS check}"; exit "${GH_JOBS_EXIT:-0}" ;;
   "pr checks"*) exit "${GH_CHECKS:-0}" ;;
   "repo view"*) [ -d "$GH_HOST/$3.git" ] ;;
   "repo create"*)  # repo create <slug> --private --source <dir> --remote origin --push
@@ -285,6 +285,9 @@ class Workspace(unittest.TestCase):
         self.merge_refused("CANCELLED slow job", GH_JOBS="pass SUCCESS check\\ncancel CANCELLED slow job")
         self.merge_refused("QUEUED late job", GH_JOBS="pass SUCCESS check\\npending QUEUED late job")
         self.merge_refused("could not read", GH_JOBS_EXIT="1")
+        # An empty answer is what a failed gh leaves behind.
+        self.merge_refused("no CI checks appeared", GH_CHECK_COUNT="", WS_POLL_SECONDS="0")
+        self.merge_refused("no CI check succeeded", GH_JOBS="", GH_SUCCEEDED="")
         self.merge_refused("not an open PR into main", GH_PR_STATE="MERGED main")
         self.merge_refused("not an open PR into main", GH_PR_STATE="OPEN other")
 

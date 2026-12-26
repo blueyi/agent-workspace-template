@@ -326,23 +326,26 @@ cmd_adr() {
 }
 
 wait_checks() { # <pr> <head sha>: passes only when the repository's own CI ran on this commit and everything passed
-  local pr="$1" head="$2" i=0 own=true count jobs
+  local pr="$1" head="$2" i=0 own=true count n jobs line bad=""
   # Third-party checks often report first. If the repository has workflows, wait for one of those.
   if [ -d .github/workflows ]; then own='(.workflowName // "") != ""'; fi
   count="if .headRefOid == \"$head\" then [.statusCheckRollup[] | select($own)] else [] end"
-  while [ "$(gh pr view "$pr" --json headRefOid,statusCheckRollup --jq "$count | length")" = 0 ]; do
+  # When gh fails it prints nothing. No answer counts as no checks, never as a pass.
+  while n="$(gh pr view "$pr" --json headRefOid,statusCheckRollup --jq "$count | length")"; [ "${n:-0}" = 0 ]; do
     i=$((i + 1)); [ $i -le 12 ] || { echo "no CI checks appeared within 2 minutes; no CI does not count as a pass" >&2; return 1; }
     sleep "${WS_POLL_SECONDS:-10}"
   done
   gh pr checks "$pr" --watch --interval 10 || return 1
   # That exits 0 for a cancelled job, and a job that ran out of time counts as cancelled. So read every result.
   jobs="$(gh pr checks "$pr" --json bucket,state,name --jq '.[] | "\(.bucket) \(.state) \(.name)"')" ||
-    { echo "could not read the results of the CI checks" >&2; return 1; }
-  if jobs="$(printf '%s\n' "$jobs" | grep -Ev '^(pass|skipping) |^$')"; then
-    printf 'CI checks that neither succeeded nor were skipped:\n%s\n' "$(printf '%s\n' "$jobs" | cut -d' ' -f2-)" >&2; return 1
-  fi
+    { echo "could not read the results of the CI checks (this needs gh 2.50 or later)" >&2; return 1; }
+  while IFS= read -r line; do
+    case "$line" in ""|"pass "*|"skipping "*) ;; *) bad="$bad  ${line#* }"$'\n' ;; esac
+  done <<< "$jobs"
+  [ -z "$bad" ] || { printf 'CI checks that neither succeeded nor were skipped:\n%s' "$bad" >&2; return 1; }
   # Skipped jobs are not failures, but a run where everything was skipped proves nothing.
-  if [ "$(gh pr view "$pr" --json headRefOid,statusCheckRollup --jq "$count | map(select((.conclusion // .state) == \"SUCCESS\")) | length")" = 0 ]; then
+  n="$(gh pr view "$pr" --json headRefOid,statusCheckRollup --jq "$count | map(select((.conclusion // .state) == \"SUCCESS\")) | length")"
+  if [ "${n:-0}" = 0 ]; then
     echo "no CI check succeeded on $head" >&2; return 1
   fi
 }
